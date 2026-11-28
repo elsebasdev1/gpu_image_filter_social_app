@@ -1,8 +1,8 @@
 #!/bin/sh
 # Collects SERVER-side evidence of a run (run it on the laptop after the tests): GPU service logs (one line per request with its GPU metrics),
 # backend warnings/errors, nginx access log and an export of the history/metrics stored in PostgreSQL for the load-test users.
-#   sh loadtest/collect.sh <RUN_ID> <since: epoch seconds | ISO time>
-cd "$(dirname "$0")/.." || exit 1
+#   sh loadtest/run/collect.sh <RUN_ID> <since: epoch seconds | ISO time>
+cd "$(dirname "$0")/../.." || exit 1      # raíz del repositorio
 RUN=${1:?RUN_ID}; SINCE=${2:?since}; D=loadtest/results/$RUN; mkdir -p "$D"
 case "$SINCE" in *[!0-9]*) ISO=$SINCE ;; *) ISO=$(date -u -d "@$SINCE" +%Y-%m-%dT%H:%M:%SZ) ;; esac
 docker logs --since "$SINCE" gpu-service 2>&1 | grep -E '^\{' > "$D/gpu_service.log"

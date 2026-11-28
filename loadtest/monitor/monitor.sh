@@ -1,10 +1,10 @@
 #!/bin/sh
 # Resource sampling on the SERVER (the laptop that runs the stack) while a test runs: it is the evidence used to say which component limits the system.
-#   sh loadtest/monitor.sh start <RUN_ID>      (writes loadtest/results/<RUN_ID>/mon_*.csv)
-#   sh loadtest/monitor.sh stop  <RUN_ID>
+#   sh loadtest/monitor/monitor.sh start <RUN_ID>      (writes loadtest/results/<RUN_ID>/mon_*.csv)
+#   sh loadtest/monitor/monitor.sh stop  <RUN_ID>
 # Samples every 2 s: CPU/RAM/network per container (docker stats), GPU utilisation/memory/power (nvidia-smi), host CPU and run queue (vmstat),
 # PostgreSQL connections, and the accumulated count of requests that nginx has answered.
-cd "$(dirname "$0")" || exit 1
+cd "$(dirname "$0")/.." || exit 1      # loadtest/
 CMD=$1; RUN=${2:-adhoc}; D=results/$RUN; mkdir -p "$D"
 case "$CMD" in
 start)
@@ -29,5 +29,5 @@ for l in sys.stdin:
 stop)
   for f in "$D"/.pid_*; do [ -f "$f" ] && kill "$(cat "$f")" 2>/dev/null; rm -f "$f"; done
   echo "monitoring stopped" ;;
-*) echo "usage: monitor.sh start|stop <RUN_ID>"; exit 1 ;;
+*) echo "usage: monitor/monitor.sh start|stop <RUN_ID>"; exit 1 ;;
 esac

@@ -1,4 +1,4 @@
-Diagnostic probes (loadtest/probe.sh). Same laptop, 20 s each, default configuration (2 decode / 2 encode threads, 1 Storage instance) unless stated.
+Diagnostic probes (loadtest/probes/probe.sh). Same laptop, 20 s each, default configuration (2 decode / 2 encode threads, 1 Storage instance) unless stated.
 
 GPU service ALONE (POST /jobs wait_s + GET result + DELETE; 1920x1080 JPEG, UPS effect):
   vus=2   44.0 iterations/s

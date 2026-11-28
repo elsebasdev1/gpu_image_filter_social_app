@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Reproducible test data for the k6 plan: 4 deterministic 1920x1080 photos, N authenticated users and pre-validated result hashes.
 
-  python3 loadtest/make_data.py [--users 320] [--base http://localhost:8080] [--force]
+  python3 loadtest/setup/make_data.py [--users 320] [--base http://localhost:8080] [--force]
 
 Generates (all ignored by git, reproducible from this script):
   data/img_0..3.jpg   deterministic (ImageMagick plasma with a fixed seed)
@@ -11,7 +11,7 @@ Generates (all ignored by git, reproducible from this script):
 import argparse, hashlib, json, os, subprocess, sys, time, urllib.request, urllib.error, uuid
 from concurrent.futures import ThreadPoolExecutor
 
-AQUI = os.path.dirname(os.path.abspath(__file__))
+AQUI = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # loadtest/
 DATA = os.path.join(AQUI, "data")
 SC = json.load(open(os.path.join(AQUI, "scenario.json")))
 PW = "LoadTest12345!"

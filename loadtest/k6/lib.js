@@ -7,10 +7,10 @@ import { sha256 } from 'k6/crypto';
 import exec from 'k6/execution';
 import { Trend, Counter, Rate } from 'k6/metrics';
 
-const SC = JSON.parse(open('./scenario.json'));
-const USERS = JSON.parse(open('./data/users.json'));
-const GOLD = JSON.parse(open('./data/goldens.json')).images;
-const IMAGES = GOLD.map((g) => open(`./data/img_${g.index}.jpg`, 'b'));
+const SC = JSON.parse(open('../scenario.json'));
+const USERS = JSON.parse(open('../data/users.json'));
+const GOLD = JSON.parse(open('../data/goldens.json')).images;
+const IMAGES = GOLD.map((g) => open(`../data/img_${g.index}.jpg`, 'b'));
 
 export const BASE = (__ENV.BASE_URL || 'http://localhost:8080').replace(/\/+$/, '');
 export const PHASE = __ENV.PHASE || 'load';

@@ -3,6 +3,21 @@
 Mide **el flujo completo que usa la app**, a través del mismo punto de entrada (nginx) y con Supabase, WebFlux y PyCUDA reales:
 login → `POST /api/jobs` (imagen) → consultas de estado → descarga del resultado. No se omite la autenticación ni ninguna etapa.
 
+## Estructura de la carpeta
+```
+loadtest/
+├── README.md             este plan
+├── scenario.json         definición del escenario fijo (filtro, parámetros, resolución, imágenes)
+├── k6/                   escenarios de k6: lib.js (flujo de un usuario y métricas), load.js, stress.js, recovery.js
+├── setup/                make_data.py (imágenes, usuarios y hashes de referencia), cleanup.py (borra archivos de prueba de Storage)
+├── run/                  run_all.sh (campaña completa), run_k6.sh (una fase), environment.sh (documenta el entorno), collect.sh (evidencias del servidor)
+├── monitor/              monitor.sh (recursos del servidor), monitor_generator.sh (recursos del generador de carga)
+├── analysis/             analyze.py (tablas, gráficas e informe a partir de los resultados)
+├── probes/               probe.sh, probe_gpu.js, probe_storage.js (capacidad de un componente por separado)
+├── data/                 generado por make_data.py: imágenes, usuarios y hashes (no se versiona)
+└── results/<corrida>/    resultados de cada ejecución (no se versionan; ver docs/evidencia)
+```
+
 ## 1. Escenario fijo
 | | |
 |---|---|
@@ -30,47 +45,47 @@ Una iteración = una foto procesada. Tiempo `e2e_ms` = desde el envío hasta ten
 | **Estrés** | 20, 40, 60, 80, 100, 120, 160, 200, 260, 320 | por nivel: 10 s + 60 s | se aborta al cumplirse una **condición declarada antes** (abajo) |
 | **Recuperación** | 10 | 180 s, 15 s después de terminar el estrés | se compara con el nivel 10 de la carga inicial |
 
-**Condiciones de fin del estrés** (en `stress.js`; k6 aborta si en el nivel actual, con ≥ 20 s de datos, ocurre alguna): (1) p95 de `e2e_ms` > **5000 ms**; (2) rechazos + errores + timeouts > **10 %** de los procesamientos iniciados; (3) se completó el último nivel (**320**: límite documentado = usuarios provisionados y capacidad del generador). No se busca provocar una caída: se registran los límites tal como aparecen.
+**Condiciones de fin del estrés** (en `k6/stress.js`; k6 aborta si en el nivel actual, con ≥ 20 s de datos, ocurre alguna): (1) p95 de `e2e_ms` > **5000 ms**; (2) rechazos + errores + timeouts > **10 %** de los procesamientos iniciados; (3) se completó el último nivel (**320**: límite documentado = usuarios provisionados y capacidad del generador). No se busca provocar una caída: se registran los límites tal como aparecen.
 
 **Elección de niveles (calibración previa en la misma laptop):** con 20 usuarios ≈ 16 procesamientos/s y p50 ≈ 180 ms; a partir de ~60 usuarios el rendimiento se aplana en ≈ 30/s y el tiempo crece de forma lineal (p50 1,5 s con 60, 4,7 s con 200). Por eso 10 = carga ligera, 30 = zona de rodilla, 60 = saturación.
 
 ## 4. Condiciones que se documentan solas
-`environment.sh` guarda en `environment.json`: hardware, SO, GPU/driver/CUDA, versiones (Docker, Python, PyCUDA, Java, Spring Boot, nginx, PostgreSQL), configuración **efectiva** dentro de los contenedores (cola, hilos de decodificación/codificación, pool de BD, réplicas), ubicación del generador, red y RTT. El análisis registra además el desfase de reloj entre generador y servidor.
+`run/environment.sh` guarda en `environment.json`: hardware, SO, GPU/driver/CUDA, versiones (Docker, Python, PyCUDA, Java, Spring Boot, nginx, PostgreSQL), configuración **efectiva** dentro de los contenedores (cola, hilos de decodificación/codificación, pool de BD, réplicas), ubicación del generador, red y RTT. El análisis registra además el desfase de reloj entre generador y servidor.
 
 ## 5. Cómo ejecutar
-Preparación (una vez, en la laptop): `python3 loadtest/make_data.py` (genera las 4 imágenes deterministas, 320 usuarios y los hashes de referencia; comprueba que cada resultado es idéntico en 3 ejecuciones). Los datos quedan en `loadtest/data/` (no se versionan; se reproducen con el script).
+Preparación (una vez, en la laptop): `python3 loadtest/setup/make_data.py` (genera las 4 imágenes deterministas, 320 usuarios y los hashes de referencia; comprueba que cada resultado es idéntico en 3 ejecuciones). Los datos quedan en `loadtest/data/` (no se versionan; se reproducen con el script).
 
 **A. Todo en la laptop** (el generador compite por CPU con el sistema: declararlo como limitación):
 ```bash
-sh loadtest/run_all.sh [RUN_ID]      # ≈ 30 min: entorno, monitoreo, carga×2, estrés, recuperación, recolección y análisis
+sh loadtest/run/run_all.sh [RUN_ID]      # ≈ 30 min: entorno, monitoreo, carga×2, estrés, recuperación, recolección y análisis
 ```
-Para una prueba rápida de humo: `LOAD_LEVELS=5,10,15 LOAD_HOLD_S=10 STRESS_LEVELS=10,30,60 STRESS_HOLD_S=15 RECOVERY_VUS=5 RECOVERY_HOLD_S=15 RAMP_S=3 WARMUP_S=8 COOL_S=5 sh loadtest/run_all.sh humo`.
+Para una prueba rápida de humo: `LOAD_LEVELS=5,10,15 LOAD_HOLD_S=10 STRESS_LEVELS=10,30,60 STRESS_HOLD_S=15 RECOVERY_VUS=5 RECOVERY_HOLD_S=15 RAMP_S=3 WARMUP_S=8 COOL_S=5 sh loadtest/run/run_all.sh humo`.
 
 **B. Generador en el home server (LAN)** — separa el generador del sistema medido:
 ```bash
 # laptop (servidor)
-export RUN=$(date +%Y%m%d-%H%M); GENERATOR_LOCATION="home server (LAN, cable)" BASE_URL=http://<IP-laptop>:8080 NETWORK_NOTE="Gigabit LAN" RUN_ID=$RUN sh loadtest/environment.sh >/dev/null
-sh loadtest/monitor.sh start $RUN; date +%s > /tmp/since
+export RUN=$(date +%Y%m%d-%H%M); GENERATOR_LOCATION="home server (LAN, cable)" BASE_URL=http://<IP-laptop>:8080 NETWORK_NOTE="Gigabit LAN" RUN_ID=$RUN sh loadtest/run/environment.sh >/dev/null
+sh loadtest/monitor/monitor.sh start $RUN; date +%s > /tmp/since
 rsync -a --exclude results loadtest/ <usuario>@<home-server>:~/upsglam-loadtest/
 # home server (generador): k6 instalado o Docker (grafana/k6)
 cd ~/upsglam-loadtest && export RUN_ID=<RUN> BASE_URL=http://<IP-laptop>:8080
-sh monitor_generator.sh start $RUN_ID
-sh run_k6.sh load 1; sleep 60; sh run_k6.sh load 2; sleep 60; sh run_k6.sh stress; sleep 15; sh run_k6.sh recovery
-sh monitor_generator.sh stop $RUN_ID
+sh monitor/monitor_generator.sh start $RUN_ID
+sh run/run_k6.sh load 1; sleep 60; sh run/run_k6.sh load 2; sleep 60; sh run/run_k6.sh stress; sleep 15; sh run/run_k6.sh recovery
+sh monitor/monitor_generator.sh stop $RUN_ID
 # de vuelta en la laptop
 rsync -a <usuario>@<home-server>:~/upsglam-loadtest/results/$RUN/ loadtest/results/$RUN/
-sh loadtest/monitor.sh stop $RUN; sh loadtest/collect.sh $RUN $(cat /tmp/since)
-python3 loadtest/analyze.py $RUN
+sh loadtest/monitor/monitor.sh stop $RUN; sh loadtest/run/collect.sh $RUN $(cat /tmp/since)
+python3 loadtest/analysis/analyze.py $RUN
 ```
 Requisitos: la laptop acepta conexiones al 8080 (firewall) y los relojes de ambos equipos están sincronizados (NTP). Las URLs firmadas se reescriben hacia `BASE_URL`, no hace falta cambiar `SUPABASE_PUBLIC_URL`.
 
 **Salidas** en `loadtest/results/<RUN>/`: `report.md` (tablas y análisis automático), `levels.csv`, `resources.csv`, `db_jobs.csv`, `gpu_service.log`, `jobrec_*.log` (un JSON por procesamiento), `summary_*.json` (k6), `mon_*.csv`, `gen_*`, `chart_latency.png`, `chart_throughput.png`, `chart_decomposition.png`, `chart_stress_resources.png`, `environment.json`.
 
-**Sondas de diagnóstico** (capacidad de un componente por separado, para sustentar el cuello de botella): `sh loadtest/probe.sh gpu 16` mide el servicio GPU solo (dentro de la red de Docker) y `sh loadtest/probe.sh storage 16` mide Supabase Storage solo con el patrón de un procesamiento (limpieza: `python3 loadtest/cleanup.py --probe`). Para un experimento A/B de una fase: `PHASES="stress" sh loadtest/run_all.sh <RUN_ID>` (con `STRESS_LEVELS`, `P95_LIMIT_MS=1000000` y `MAX_NOT_OK=1` para no abortar).
+**Sondas de diagnóstico** (capacidad de un componente por separado, para sustentar el cuello de botella): `sh loadtest/probes/probe.sh gpu 16` mide el servicio GPU solo (dentro de la red de Docker) y `sh loadtest/probes/probe.sh storage 16` mide Supabase Storage solo con el patrón de un procesamiento (limpieza: `python3 loadtest/setup/cleanup.py --probe`). Para un experimento A/B de una fase: `PHASES="stress" sh loadtest/run/run_all.sh <RUN_ID>` (con `STRESS_LEVELS`, `P95_LIMIT_MS=1000000` y `MAX_NOT_OK=1` para no abortar).
 
 **Resultados de la campaña local y su análisis:** [docs/pruebas_carga.md](../docs/pruebas_carga.md).
 
-**Después:** `python3 loadtest/cleanup.py` borra los archivos de los usuarios de prueba en Storage (≈ 0,7 MB por procesamiento) y **conserva** las filas de historial y métricas, que son la evidencia.
+**Después:** `python3 loadtest/setup/cleanup.py` borra los archivos de los usuarios de prueba en Storage (≈ 0,7 MB por procesamiento) y **conserva** las filas de historial y métricas, que son la evidencia.
 
 ## 6. Verificaciones automáticas
 - Cada resultado descargado se compara con el hash pre-validado de **la imagen de ese usuario** (`result_hash_mismatch` debe ser 0; es un umbral de k6).

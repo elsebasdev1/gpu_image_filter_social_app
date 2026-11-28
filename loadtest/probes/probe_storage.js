@@ -1,10 +1,10 @@
 // Diagnostic probe: capacity of SUPABASE STORAGE ALONE with the same pattern each processing produces:
 // upload original (~300 KB) + upload result (~440 KB) + sign the result URL + download the result. Run from the host (gateway on localhost:8000):
-//   SERVICE_KEY=... VUS=32 DUR=20s k6 run probe_storage.js        (objects are named probe/...; remove them with: python3 cleanup.py --probe)
+//   SERVICE_KEY=... VUS=32 DUR=20s k6 run probes/probe_storage.js   (objects are named probe/...; remove them with: python3 setup/cleanup.py --probe)
 import http from 'k6/http';
 import { check } from 'k6';
-const ORIG = open('./data/img_0.jpg', 'b');
-const RES = open('./data/golden_0.jpg', 'b');
+const ORIG = open('../data/img_0.jpg', 'b');
+const RES = open('../data/golden_0.jpg', 'b');
 const BASE = __ENV.SB_URL || 'http://localhost:8000';
 const KEY = __ENV.SERVICE_KEY;
 export const options = { vus: parseInt(__ENV.VUS || '32'), duration: __ENV.DUR || '20s', summaryTrendStats: ['med', 'p(95)', 'max'] };

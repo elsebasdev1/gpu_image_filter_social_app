@@ -103,7 +103,7 @@ La GPU está casi ociosa (10 % de media, 21 % de pico) y los backends están lej
 
 ### 7.2 Sondas aisladas y experimentos A/B
 
-Para no atribuir el límite solo por CPU, se midió cada componente por separado (`loadtest/probe.sh`, detalle en [sondas.txt](evidencia/carga-local/sondas.txt)):
+Para no atribuir el límite solo por CPU, se midió cada componente por separado (`loadtest/probes/probe.sh`, detalle en [sondas.txt](evidencia/carga-local/sondas.txt)):
 
 | Componente medido solo | Techo | CPU del componente |
 |---|---|---|
@@ -142,7 +142,7 @@ Dos experimentos con la misma prueba de estrés (sin abortar), cambiando una cos
 
 - **Primera campaña (`local-1`), descartada para el estrés:** la regla de aborto usaba `delayAbortEval` de k6, que cuenta desde el inicio de la prueba y no del nivel. El estrés se abortó a los 8 s del nivel de 160 usuarios con solo 37 muestras, y k6 dejó 13 iteraciones a medias que parecían errores. nginx no registró 5xx y el backend ningún aviso: no eran fallos del sistema. Además k6 avisó de 200 000 series de métricas porque la URL con el `jobId` creaba una serie por trabajo. Se corrigió (el umbral se activa 25 s después de empezar cada nivel, las peticiones llevan una etiqueta `name` y las iteraciones interrumpidas se clasifican aparte) y se **repitió toda la campaña** (`local-2`) para mantener condiciones equivalentes. Los datos de `local-1` se conservan en la evidencia solo como referencia de los niveles de carga.
 - **Sondeo inicial:** el primer piloto tenía un primer sondeo fijo a 500 ms que dominaba el tiempo medido (552 ms con carga casi nula). Se cambió a 100/150/250 ms y luego 500 ms.
-- **Limpieza:** cada procesamiento deja ~0,7 MB en Storage; `loadtest/cleanup.py` borra los archivos de los usuarios de prueba por la API de Storage (borrar filas por SQL está prohibido por Storage) y conserva el historial y las métricas.
+- **Limpieza:** cada procesamiento deja ~0,7 MB en Storage; `loadtest/setup/cleanup.py` borra los archivos de los usuarios de prueba por la API de Storage (borrar filas por SQL está prohibido por Storage) y conserva el historial y las métricas.
 
 ## 10. Limitaciones
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Analysis of a k6 campaign: tables per level, repeat consistency, recovery, time decomposition (queue / GPU / encode / rest),
 DB-vs-service-log check, resource evidence for bottlenecks, charts and report.md.
-  python3 loadtest/analyze.py <RUN_ID>
+  python3 loadtest/analysis/analyze.py <RUN_ID>
 Only successful processings (DONE + complete download + result identical to the pre-validated hash) count for latency and throughput.
 Rejections (HTTP 429) and errors/timeouts are counted separately and never as completed processings."""
 import csv, glob, gzip, json, os, re, sys, time
@@ -13,7 +13,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
 RUN = sys.argv[1]
-D = os.path.join(os.path.dirname(os.path.abspath(__file__)), "results", RUN)
+D = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "results", RUN)   # loadtest/results/<RUN>
 
 
 def pct(v, p):
@@ -324,7 +324,7 @@ if "stress" in SEG:
     ok_s = [(int(r["level"]), r["ok_per_second"]) for r in S if r["ok_per_second"] is not None]
     peak = max(ok_s, key=lambda x: x[1]) if ok_s else None
     L += ["## Stress", f"- Levels reached: {', '.join(r['level'] for r in S)} users. Last level: **{last['level']}** (p95 {fmt(last['e2e_p95_ms'])} ms, errors {fmt(last['error_pct'], 1)} %, 429 {fmt(last['reject_pct'], 1)} %).",
-          f"- Peak throughput: **{peak[1]} successful processings/s at {peak[0]} users**." if peak else "", f"- End condition that stopped the test: {fired}.", "- Conditions declared before the test (`stress.js`): p95 of the full processing time > 5000 ms, or rejections+errors+timeouts > 10 %, both evaluated 25 s into each level; or the last configured level completed.", ""]
+          f"- Peak throughput: **{peak[1]} successful processings/s at {peak[0]} users**." if peak else "", f"- End condition that stopped the test: {fired}.", "- Conditions declared before the test (`k6/stress.js`): p95 of the full processing time > 5000 ms, or rejections+errors+timeouts > 10 %, both evaluated 25 s into each level; or the last configured level completed.", ""]
 # recovery
 if "recovery" in SEG:
     R = [r for r in levels_rows if r["segment"] == "recovery"][0]

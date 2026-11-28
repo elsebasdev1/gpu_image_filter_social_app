@@ -1,7 +1,7 @@
 #!/bin/sh
 # Resource sampling on the LOAD GENERATOR (home server or the laptop itself) to tell apart limits of the generator from limits of the system under test.
-#   sh loadtest/monitor_generator.sh start <RUN_ID>  |  stop <RUN_ID>      -> results/<RUN_ID>/gen_host.txt (vmstat -t) and gen_k6.csv (k6 CPU/RAM every 2 s)
-cd "$(dirname "$0")" || exit 1
+#   sh loadtest/monitor/monitor_generator.sh start <RUN_ID>  |  stop <RUN_ID>      -> results/<RUN_ID>/gen_host.txt (vmstat -t) and gen_k6.csv (k6 CPU/RAM every 2 s)
+cd "$(dirname "$0")/.." || exit 1      # loadtest/
 CMD=$1; RUN=${2:-adhoc}; D=results/$RUN; mkdir -p "$D"
 case "$CMD" in
 start)

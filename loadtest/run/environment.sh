@@ -1,8 +1,8 @@
 #!/bin/sh
 # Records the environment of a run (hardware, software versions, configuration, generator location, network) in results/<RUN_ID>/environment.json
-#   RUN_ID=... GENERATOR_LOCATION="home server (LAN, wired)" BASE_URL=http://192.168.1.3:8080 sh loadtest/environment.sh
+#   RUN_ID=... GENERATOR_LOCATION="home server (LAN, wired)" BASE_URL=http://192.168.1.3:8080 sh loadtest/run/environment.sh
 # Run it on the SERVER (the laptop). Network/generator fields come from environment variables.
-cd "$(dirname "$0")/.." || exit 1
+cd "$(dirname "$0")/../.." || exit 1      # raíz del repositorio
 RUN=${RUN_ID:-adhoc}; mkdir -p loadtest/results/$RUN
 python3 - "$RUN" <<'PY'
 import json, os, re, subprocess, sys
