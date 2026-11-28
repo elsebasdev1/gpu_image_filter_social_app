@@ -1,5 +1,5 @@
 // STRESS test: users are increased step by step until a degradation condition declared BEFORE the test is met, or the documented limit.
-// End conditions (k6 aborts the run when, at the current level and after 20 s of data, any of them holds):
+// End conditions (k6 aborts the run when, at the current level and once MIN_LEVEL_S (25 s) of steady-state data exist, any of them holds):
 //   1) p95 of the full processing time (e2e_ms) > P95_LIMIT_MS (default 5000 ms)
 //   2) share of rejections + errors + timeouts (job_not_ok) > MAX_NOT_OK (default 10 %)
 //   3) the last level of LEVELS has been completed (documented limit: users provisioned / load generator capacity)
@@ -11,10 +11,15 @@ const P = plan({ warmupVus: 0, warmupS: 0, levels: LEVELS, rampS: parseInt(__ENV
 const P95 = parseInt(__ENV.P95_LIMIT_MS || '5000');
 const MAXNOK = parseFloat(__ENV.MAX_NOT_OK || '0.10');
 
+// delayAbortEval is measured from the start of the TEST, not of the level: each level's threshold is armed MIN_S seconds after the level's hold starts,
+// so the decision is made on steady-state data and not on the first (slowest) completions of the ramp.
+const MIN_S = parseInt(__ENV.MIN_LEVEL_S || '25');
 const th = { result_hash_mismatch: ['count==0'] };
-for (const L of LEVELS) {
-  th[`e2e_ms{level:${L}}`] = [{ threshold: `p(95)<${P95}`, abortOnFail: true, delayAbortEval: '20s' }];
-  th[`job_not_ok{level:${L}}`] = [{ threshold: `rate<${MAXNOK}`, abortOnFail: true, delayAbortEval: '20s' }];
+for (const t of P.timeline) {
+  if (t.label === 'ramp') continue;
+  const arm = `${Math.round(t.from + MIN_S)}s`;
+  th[`e2e_ms{level:${t.label}}`] = [{ threshold: `p(95)<${P95}`, abortOnFail: true, delayAbortEval: arm }];
+  th[`job_not_ok{level:${t.label}}`] = [{ threshold: `rate<${MAXNOK}`, abortOnFail: true, delayAbortEval: arm }];
 }
 export const options = {
   scenarios: { users: { executor: 'ramping-vus', startVUs: 0, stages: P.stages, gracefulRampDown: '30s', gracefulStop: '70s' } },

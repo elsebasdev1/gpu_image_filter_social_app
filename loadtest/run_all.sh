@@ -18,8 +18,9 @@ sh loadtest/environment.sh > /dev/null
 SINCE=$(date +%s)
 echo $SINCE > loadtest/results/$RUN_ID/start_epoch
 sh loadtest/monitor.sh start $RUN_ID
-for ph in "load 1" "load 2" "stress" "recovery"; do
-  phase=${ph%% *}; tag=${ph#* }; [ "$tag" = "$ph" ] && tag=""
+PHASES=${PHASES:-"load:1 load:2 stress recovery"}      # e.g. PHASES="stress" for an A/B experiment
+for ph in $PHASES; do
+  phase=${ph%%:*}; tag=${ph#*:}; [ "$tag" = "$ph" ] && tag=""
   sh loadtest/run_k6.sh "$phase" "$tag"
   case "$phase" in
     stress)   echo ">> pause 15 s (graceful stop) before the recovery phase"; sleep 15 ;;

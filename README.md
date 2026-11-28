@@ -66,7 +66,7 @@ API: [docs/api.md](docs/api.md) · servicio GPU: [gpu-service/README.md](gpu-ser
 | Servicio GPU (96) | `docker compose run --rm gpu-service pytest -q` | filtros contra referencia numpy, API, cola, aislamiento, fallos |
 | Base de datos (35) | `bash supabase/tests/smoke.sh` | restricciones, RLS y Storage |
 | API de extremo a extremo | `bash scripts/e2e_backend.sh` | auth, 6 filtros, historial, idempotencia, errores |
-| Carga, estrés y recuperación | `sh loadtest/run_all.sh` | plan k6 completo (≈ 30 min) con análisis y gráficas; ver [loadtest/README.md](loadtest/README.md) |
+| Carga, estrés y recuperación | `sh loadtest/run_all.sh` | plan k6 completo (≈ 30 min) con análisis y gráficas; ver [loadtest/README.md](loadtest/README.md) y los resultados en [docs/pruebas_carga.md](docs/pruebas_carga.md) |
 | Balanceo y réplicas | `~/dev/tools/pyenv/bin/python scripts/e2e_lb.py` | reparto, estado compartido, exposición, límites, escalado 2→3→2, `kill -9` bajo carga, apagado ordenado, WebSocket de 80 s, recuperación (cambia temporalmente las réplicas) |
 | Social estilo Instagram | `python3 scripts/e2e_social.py` | publicar, feed paginado, likes (concurrentes), comentarios y permisos, perfiles, búsqueda, avatar |
 | Carga de imágenes | `python3 scripts/e2e_uploads.py` | tamaños hasta 16 Mpx, 10 formatos/variantes, EXIF, límites, exactitud, 24 trabajos de 2 usuarios, saturación |

@@ -2,7 +2,7 @@
 """Frees disk after load tests: removes the FILES of the load-test users (username 'lt*') from Supabase Storage through the Storage API
 (it deletes the object row and the file; deleting storage.objects by SQL is forbidden by Storage itself).
 It KEEPS processing_jobs and gpu_metrics, which are the evidence used in the report.
-  python3 loadtest/cleanup.py [--dry-run]"""
+  python3 loadtest/cleanup.py [--dry-run] [--probe]      (--probe: remove the objects created by probe_storage.js instead)"""
 import json, os, subprocess, sys, urllib.request
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
@@ -14,7 +14,10 @@ def psql(q):
     return subprocess.run(["docker", "exec", "-i", "supabase-db", "psql", "-U", "postgres", "-d", "postgres", "-tA", "-c", q], capture_output=True, text=True).stdout.strip()
 
 
-rows = psql("select bucket_id || '|' || name from storage.objects where (storage.foldername(name))[1] in (select id::text from profiles where username like 'lt%')").splitlines()
+if "--probe" in sys.argv:    # objects created by probe_storage.js
+    rows = psql("select bucket_id || '|' || name from storage.objects where name like 'probe/%'").splitlines()
+else:
+    rows = psql("select bucket_id || '|' || name from storage.objects where (storage.foldername(name))[1] in (select id::text from profiles where username like 'lt%')").splitlines()
 by = {}
 for r in rows:
     b, n = r.split("|", 1); by.setdefault(b, []).append(n)

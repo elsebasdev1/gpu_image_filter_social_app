@@ -71,7 +71,7 @@ function login(lvl) {
   const u = me();
   for (let i = 0; i < 5; i++) {
     const r = http.post(`${BASE}/api/auth/login`, JSON.stringify({ email: u.email, password: u.password }),
-      { headers: { 'Content-Type': 'application/json' }, tags: { step: 'login', phase: PHASE, level: lvl } });
+      { headers: { 'Content-Type': 'application/json' }, tags: { step: 'login', phase: PHASE, level: lvl, name: 'POST /api/auth/login' } });
     if (r.status === 200) { token = r.json('accessToken'); return true; }
     sleep(1 + i);
   }
@@ -82,7 +82,8 @@ export function iteration() {
   const lvl = level();
   const u = me();
   const rec = { t0: Date.now(), phase: PHASE, level: lvl, vu: exec.vu.idInTest, user: u.email.split('@')[0], img: u.img, job: null, outcome: null, submit_status: null, submit_ms: null, polls: 0, accept_to_done_ms: null, download_ms: null, e2e_ms: null, hash_ok: null, bytes: null };
-  const tags = (step) => ({ step, phase: PHASE, level: lvl });
+  const NAMES = { submit: 'POST /api/jobs', poll: 'GET /api/jobs/{id}', download: 'GET result (signed URL)', login: 'POST /api/auth/login' };   // 'name' groups URLs that carry ids/tokens (avoids one time series per job)
+  const tags = (step) => ({ step, phase: PHASE, level: lvl, name: NAMES[step] });
 
   if (!token && !login(lvl)) { rec.outcome = 'LOGIN_FAILED'; failed.add(1, { level: lvl }); out(rec); sleep(THINK_S); return; }
 
@@ -94,6 +95,7 @@ export function iteration() {
   let r = send();
   if (r.status === 401 && login(lvl)) r = send();   // expired token: log in again, like the app
   rec.submit_status = r.status;
+  if (r.status === 0) rec.net_error = String(r.error);
   rec.submit_ms = Math.round(r.timings.duration);
   submitMs.add(r.timings.duration, { level: lvl });
 
@@ -108,7 +110,7 @@ export function iteration() {
     sleep(rec.polls < POLL_BACKOFF.length ? POLL_BACKOFF[rec.polls] : POLL_S);
     const p = http.get(`${BASE}/api/jobs/${jobId}`, { headers: { Authorization: `Bearer ${token}` }, tags: tags('poll') });
     rec.polls++;
-    if (p.status !== 200) { if (++errs >= 5) break; continue; }
+    if (p.status !== 200) { if (p.status === 0) rec.net_error = String(p.error); if (++errs >= 5) break; continue; }
     errs = 0;
     const d = p.json();
     if (d.status === 'DONE' || d.status === 'FAILED' || d.status === 'REJECTED') { final = d; break; }
@@ -126,6 +128,7 @@ export function iteration() {
 
   const dl = http.get(REG(final.resultUrl), { responseType: 'binary', tags: tags('download'), timeout: '60s' });
   rec.download_ms = Math.round(dl.timings.duration);
+  if (dl.status === 0) rec.net_error = String(dl.error);
   if (dl.status !== 200) { rec.outcome = `DOWNLOAD_${dl.status}`; return fail(rec.outcome); }
   rec.bytes = dl.body.byteLength;
   const hash = sha256(dl.body, 'hex');

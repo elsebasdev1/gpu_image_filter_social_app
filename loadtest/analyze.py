@@ -54,26 +54,41 @@ for name, (st, rows) in SEG.items():
         dur = t["to"] - t["from"]
         win[(name, t["label"])] = (w0 / 1000, w1 / 1000)
         rs = [r for r in rows if r["level"] == t["label"]]
+        if not rs and name == "stress":                  # level never reached: the test ended before (end condition met)
+            win.pop((name, t["label"]), None)
+            levels_rows.append({"segment": name, "level": t["label"], "window_s": 0, "started": 0, "completed_ok": 0, "rejected_429": 0, "interrupted": 0, "errors": 0, "timeouts": 0, "hash_mismatch": 0, "not_reached": True}); continue
+        # iterations killed by k6 when it aborts the run are NOT failures of the system: separate them
+        for r in rs:
+            if r["outcome"] not in ("DONE", "REJECTED_429", "TIMEOUT") and re.search(r"cancel|interrupt|abort|terminated", str(r.get("net_error", "")), re.I): r["outcome"] = "INTERRUPTED"
         ok = [r for r in rs if r["outcome"] == "DONE"]
+        last_end = max((r["t1"] for r in rs), default=w1)
+        if last_end < w1 - 3000 and name == "stress": dur = max(1.0, (last_end - w0) / 1000)   # level cut short by the end condition: rates over the time it really lasted
+        win[(name, t["label"])] = (w0 / 1000, min(w1, max(last_end, w0)) / 1000)
         comp = [r for r in ok if w0 <= r["t1"] < w1]                     # completed inside the window
         n429 = sum(1 for r in rs if r["outcome"] == "REJECTED_429")
         tout = sum(1 for r in rs if r["outcome"] == "TIMEOUT")
-        err = sum(1 for r in rs if r["outcome"] not in ("DONE", "REJECTED_429", "TIMEOUT"))
+        intr = sum(1 for r in rs if r["outcome"] == "INTERRUPTED")
+        err = sum(1 for r in rs if r["outcome"] not in ("DONE", "REJECTED_429", "TIMEOUT", "INTERRUPTED"))
         mism = sum(1 for r in rs if r["outcome"] == "HASH_MISMATCH")
         e = [r["e2e_ms"] for r in ok]
         a = [r["accept_to_done_ms"] for r in ok]
         reqs = sum(1 + r["polls"] + (1 if r["download_ms"] is not None else 0) for r in rs)
         levels_rows.append({
-            "segment": name, "level": t["label"], "window_s": dur, "started": len(rs), "completed_ok": len(ok), "rejected_429": n429, "errors": err, "timeouts": tout,
+            "segment": name, "level": t["label"], "window_s": dur, "started": len(rs), "completed_ok": len(ok), "rejected_429": n429, "interrupted": intr, "errors": err, "timeouts": tout,
             "hash_mismatch": mism, "ok_pct": r1(100 * len(ok) / len(rs)) if rs else None, "reject_pct": r1(100 * n429 / len(rs)) if rs else None,
-            "error_pct": r1(100 * (err + tout) / len(rs)) if rs else None,
+            "error_pct": r1(100 * (err + tout) / max(1, len(rs) - intr)) if rs else None,
             "e2e_p50_ms": r1(med(e)), "e2e_p95_ms": r1(pct(e, .95)), "e2e_p99_ms": r1(pct(e, .99)), "e2e_max_ms": max(e) if e else None,
             "accept_to_done_p50_ms": r1(med(a)), "accept_to_done_p95_ms": r1(pct(a, .95)),
             "submit_http_p50_ms": r1(med([r["submit_ms"] for r in rs if r["submit_ms"] is not None])), "submit_http_p95_ms": r1(pct([r["submit_ms"] for r in rs if r["submit_ms"] is not None], .95)),
             "download_http_p50_ms": r1(med([r["download_ms"] for r in ok])), "polls_per_job_mean": r1(sum(r["polls"] for r in ok) / len(ok)) if ok else None,
             "ok_per_second": r1(len(comp) / dur), "http_requests_per_second": r1(reqs / dur),
         })
-cols = list(levels_rows[0].keys())
+cols = []
+for r in levels_rows:
+    for k in r:
+        if k not in cols: cols.append(k)
+for r in levels_rows:
+    for k in cols: r.setdefault(k, None)
 with open(os.path.join(D, "levels.csv"), "w", newline="") as fh:
     w = csv.DictWriter(fh, cols); w.writeheader(); w.writerows(levels_rows)
 
@@ -253,11 +268,15 @@ if "stress" in SEG and cont:
     ax[0].set_ylabel("CPU % (100 = 1 core)"); ax[0].legend(fontsize=7, ncol=3); ax[0].grid(alpha=.3)
     if gpu: ax[1].plot([x[0] - t0 for x in gpu], [x[1] for x in gpu], "g", label="GPU utilisation %")
     ax[1].set_ylabel("GPU %"); ax[1].set_xlabel("seconds since the start of the stress test"); ax[1].grid(alpha=.3)
+    reached = {r["level"] for r in levels_rows if r["segment"] == "stress" and not r.get("not_reached")}
+    end_s = (max(r["t1"] for r in SEG["stress"][1]) - st["start"]) / 1000
     for t in st["timeline"]:
-        if t["label"].isdigit():
-            for a_ in ax: a_.axvspan(t["from"], t["to"], alpha=.06, color="C0" if int(t["label"]) % 80 else "C1")
-            ax[1].text((t["from"] + t["to"]) / 2, 1, t["label"], ha="center", fontsize=7)
-    ax[1].set_xlim(-5, st["totalS"] + 5)
+        if t["label"].isdigit() and t["label"] in reached:                # only levels that really ran
+            for a_ in ax: a_.axvspan(t["from"], min(t["to"], end_s), alpha=.06, color="C0" if int(t["label"]) % 80 else "C1")
+            ax[1].text((t["from"] + min(t["to"], end_s)) / 2, 1, t["label"], ha="center", fontsize=7)
+    for a_ in ax: a_.axvline(end_s, color="r", ls="--", lw=1)
+    ax[0].text(end_s, ax[0].get_ylim()[1] * .95, " end of the stress test", color="r", fontsize=7, va="top")
+    ax[1].set_xlim(-5, end_s + 20)
     ax[1].legend(fontsize=7); ax[0].set_title("Resources during the stress test (shaded bands = levels of simultaneous users)")
     plt.tight_layout(); plt.savefig(os.path.join(D, "chart_stress_resources.png"), dpi=130); plt.close()
 
@@ -274,9 +293,11 @@ L += ["## Scenario", f"- {sc['scenario']['name']}: filter `{sc['scenario']['filt
       f"- Per iteration (like the app): POST /api/jobs -> poll GET /api/jobs/{{id}} (100/150/250 ms, then {sc['poll_s']} s) -> download the result -> verify SHA-256 against the pre-validated result of that user's image. Think time {sc['think_s']} s. Timeout {sc['poll_timeout_s']} s.",
       "- **Successful processing** = job DONE + complete download + result identical to the pre-validated one. Only these count for latency and processings/s. Rejections (HTTP 429, controlled) and errors/timeouts are counted separately and never as completed.", ""]
 L += ["## Results per level (full processing; windows exclude the ramp between levels)", "",
-      "| segment | users | window s | started | ok | 429 | errors | timeouts | e2e p50 ms | p95 ms | p99 ms | ok/s | errors % | 429 % | HTTP req/s |", "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
+      "| segment | users | window s | started | ok | 429 | errors | timeouts | interrupted by abort | e2e p50 ms | p95 ms | p99 ms | ok/s | errors % | 429 % | HTTP req/s |", "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
 for r in levels_rows:
-    L.append(f"| {r['segment']} | {r['level']} | {r['window_s']} | {r['started']} | {r['completed_ok']} | {r['rejected_429']} | {r['errors']} | {r['timeouts']} | {fmt(r['e2e_p50_ms'])} | {fmt(r['e2e_p95_ms'])} | {fmt(r['e2e_p99_ms'])} | {fmt(r['ok_per_second'], 1)} | {fmt(r['error_pct'], 1)} | {fmt(r['reject_pct'], 1)} | {fmt(r['http_requests_per_second'], 1)} |")
+    if r.get("not_reached"):
+        L.append(f"| {r['segment']} | {r['level']} | - | *not reached (the test ended at an earlier level)* | | | | | | | | | | | | |"); continue
+    L.append(f"| {r['segment']} | {r['level']} | {r['window_s']} | {r['started']} | {r['completed_ok']} | {r['rejected_429']} | {r['errors']} | {r['timeouts']} | {r['interrupted']} | {fmt(r['e2e_p50_ms'])} | {fmt(r['e2e_p95_ms'])} | {fmt(r['e2e_p99_ms'])} | {fmt(r['ok_per_second'], 1)} | {fmt(r['error_pct'], 1)} | {fmt(r['reject_pct'], 1)} | {fmt(r['http_requests_per_second'], 1)} |")
 L += ["", "HTTP-level latency (not the full processing): submit POST p50/p95 and result download p50, per level, are in `levels.csv` (`submit_http_*`, `download_http_p50_ms`); k6's per-step `http_req_duration{step:...}` is in `summary_*.json`.", ""]
 tot_mis = sum(r["hash_mismatch"] for r in levels_rows)
 L += [f"**Correctness under load:** {tot_mis} results differed from the pre-validated hash (must be 0). ", ""]
@@ -292,12 +313,18 @@ if "load1" in SEG and "load2" in SEG:
     L.append("")
 # stress
 if "stress" in SEG:
-    S = [r for r in levels_rows if r["segment"] == "stress"]
+    S = [r for r in levels_rows if r["segment"] == "stress" and not r.get("not_reached")]
     last = S[-1]
+    fired = "none: the last configured level was completed"
+    try:
+        out = open(os.path.join(D, "k6_stress.out"), errors="ignore").read()
+        mm = re.search(r"thresholds on metrics '([^']+)' were crossed", out)
+        if mm: fired = "**" + mm.group(1) + "** crossed its threshold (" + ("p95 of the full processing time > limit" if "e2e_ms" in mm.group(1) else "rejections+errors+timeouts > limit" if "job_not_ok" in mm.group(1) else "see k6_stress.out") + ")"
+    except Exception: pass
     ok_s = [(int(r["level"]), r["ok_per_second"]) for r in S if r["ok_per_second"] is not None]
     peak = max(ok_s, key=lambda x: x[1]) if ok_s else None
     L += ["## Stress", f"- Levels reached: {', '.join(r['level'] for r in S)} users. Last level: **{last['level']}** (p95 {fmt(last['e2e_p95_ms'])} ms, errors {fmt(last['error_pct'], 1)} %, 429 {fmt(last['reject_pct'], 1)} %).",
-          f"- Peak throughput: **{peak[1]} successful processings/s at {peak[0]} users**." if peak else "", "- End conditions declared before the test: p95 > 5000 ms, or rejections+errors > 10 %, or last configured level reached (see `stress.js`). Which one triggered: compare the last level against these; k6's exit code 99 in `k6_stress.out` means a threshold (end condition) fired.", ""]
+          f"- Peak throughput: **{peak[1]} successful processings/s at {peak[0]} users**." if peak else "", f"- End condition that stopped the test: {fired}.", "- Conditions declared before the test (`stress.js`): p95 of the full processing time > 5000 ms, or rejections+errors+timeouts > 10 %, both evaluated 25 s into each level; or the last configured level completed.", ""]
 # recovery
 if "recovery" in SEG:
     R = [r for r in levels_rows if r["segment"] == "recovery"][0]

@@ -66,6 +66,10 @@ Requisitos: la laptop acepta conexiones al 8080 (firewall) y los relojes de ambo
 
 **Salidas** en `loadtest/results/<RUN>/`: `report.md` (tablas y análisis automático), `levels.csv`, `resources.csv`, `db_jobs.csv`, `gpu_service.log`, `jobrec_*.log` (un JSON por procesamiento), `summary_*.json` (k6), `mon_*.csv`, `gen_*`, `chart_latency.png`, `chart_throughput.png`, `chart_decomposition.png`, `chart_stress_resources.png`, `environment.json`.
 
+**Sondas de diagnóstico** (capacidad de un componente por separado, para sustentar el cuello de botella): `sh loadtest/probe.sh gpu 16` mide el servicio GPU solo (dentro de la red de Docker) y `sh loadtest/probe.sh storage 16` mide Supabase Storage solo con el patrón de un procesamiento (limpieza: `python3 loadtest/cleanup.py --probe`). Para un experimento A/B de una fase: `PHASES="stress" sh loadtest/run_all.sh <RUN_ID>` (con `STRESS_LEVELS`, `P95_LIMIT_MS=1000000` y `MAX_NOT_OK=1` para no abortar).
+
+**Resultados de la campaña local y su análisis:** [docs/pruebas_carga.md](../docs/pruebas_carga.md).
+
 **Después:** `python3 loadtest/cleanup.py` borra los archivos de los usuarios de prueba en Storage (≈ 0,7 MB por procesamiento) y **conserva** las filas de historial y métricas, que son la evidencia.
 
 ## 6. Verificaciones automáticas
