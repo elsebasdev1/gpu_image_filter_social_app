@@ -1,0 +1,29 @@
+# secretos y datos locales
+.env
+.env.old
+supabase/.env
+supabase/.env.old
+supabase/volumes/db/data/
+supabase/volumes/storage/
+supabase/volumes/snippets/
+# build
+backend/target/
+gpu-service/.venv/
+__pycache__/
+.pytest_cache/
+mobile/build/
+mobile/.dart_tool/
+loadtest/results/
+*.apk
+# imágenes y recursos binarios (no se versionan)
+assets/
+*.png
+*.jpg
+*.jpeg
+*.bmp
+*.svg
+*.gif
+*.webp
+# documentación interna
+tarea.md
+install_stack.md
