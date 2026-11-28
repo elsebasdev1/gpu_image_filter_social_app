@@ -7,7 +7,7 @@ Los usuarios suben una foto, le aplican un filtro ejecutado en GPU (PyCUDA) y la
 |---|---|---|
 | App móvil | Flutter (Android) | pendiente |
 | Backend integrador | Java 21, Spring WebFlux, R2DBC | pendiente |
-| Servicio GPU | Python, FastAPI, PyCUDA | en desarrollo |
+| Servicio GPU | Python, FastAPI, PyCUDA | listo (ver [gpu-service/README.md](gpu-service/README.md)) |
 | Datos, auth, storage, realtime | Supabase (self-hosted) | listo |
 | Balanceador | nginx | pendiente |
 | Pruebas de carga | k6 | pendiente |

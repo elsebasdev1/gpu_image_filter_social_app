@@ -19,6 +19,21 @@ FORMATOS_ENTRADA = {"JPEG", "PNG", "BMP"}
 HILOS_PERMITIDOS = (64, 128, 256, 512, 1024)
 HILOS_DEFECTO = 256
 
+FORMATOS_SALIDA = ("png", "jpeg")
+
+# --- Cola y trabajador GPU ----------------------------------------------------------------------
+# Un único hilo trabajador es dueño del contexto CUDA y ejecuta UN kernel a la vez (la GPU se usa en
+# exclusiva); las solicitudes esperan en una cola FIFO acotada. Cola llena -> 429 (rechazo controlado).
+TAMANO_COLA = _int("TAMANO_COLA", 8)
+TIEMPO_MAX_COLA_S = _int("TIEMPO_MAX_COLA_S", 120)   # un trabajo que espera más se descarta (FAILED/cola_timeout)
+MAX_DECODIFICACIONES = _int("MAX_DECODIFICACIONES", 2)  # decodificaciones simultáneas de imagen (CPU/RAM)
+MAX_WAIT_S = 60
+
+# --- Resultados temporales ----------------------------------------------------------------------
+DIRECTORIO_RESULTADOS = Path(os.environ.get("DIRECTORIO_RESULTADOS", "/tmp/upsglam-resultados"))
+TTL_RESULTADOS_S = _int("TTL_RESULTADOS_S", 900)
+MAX_TRABAJOS = _int("MAX_TRABAJOS", 300)   # tope de trabajos terminados retenidos (los más antiguos se eliminan)
+
 # --- GPU ------------------------------------------------------------------------------------
 GPU_ORDINAL = _int("GPU_ORDINAL", 0)
 KERNELS_DIR = Path(os.environ.get("KERNELS_DIR", Path(__file__).resolve().parent.parent / "kernels"))
