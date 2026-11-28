@@ -45,6 +45,16 @@ bash scripts/e2e_backend.sh             # prueba de extremo a extremo con el sta
 ```
 API: [docs/api.md](docs/api.md) · servicio GPU: [gpu-service/README.md](gpu-service/README.md).
 
+## Pruebas
+| Qué | Comando | Cubre |
+|---|---|---|
+| JUnit del backend (134) | `sh scripts/test_backend.sh` | clientes (Auth, Storage, GPU) con servidor simulado, `JobService`, seguridad JWT, controladores y 20 pruebas de repositorios contra el Postgres real (con rollback). Cobertura JaCoCo ≈ 94 % |
+| Servicio GPU (96) | `docker compose run --rm gpu-service pytest -q` | filtros contra referencia numpy, API, cola, aislamiento, fallos |
+| Base de datos (35) | `bash supabase/tests/smoke.sh` | restricciones, RLS y Storage |
+| API de extremo a extremo | `bash scripts/e2e_backend.sh` | auth, 6 filtros, historial, idempotencia, errores |
+| Carga de imágenes | `python3 scripts/e2e_uploads.py` | tamaños hasta 16 Mpx, 10 formatos/variantes, EXIF, límites, exactitud, 24 trabajos de 2 usuarios, saturación |
+| Realtime | `~/dev/tools/pyenv/bin/python scripts/e2e_realtime.py` | eventos en vivo de jobs, likes, comentarios y posts; RLS; reconexión (`pip install websockets`) |
+
 ## Variables de entorno
 Ver [.env.example](.env.example). Los secretos de servidor nunca van en el código ni en la APK
 (la APK solo incluye la URL de la API y la `anon key`, que es pública).

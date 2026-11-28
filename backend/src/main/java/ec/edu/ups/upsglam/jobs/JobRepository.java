@@ -82,17 +82,22 @@ public class JobRepository {
     }
 
     public Mono<Void> markDone(UUID id, String resultPath, OffsetDateTime startedAt) {
+        // greatest(created_at, ...): un desfase de reloj entre contenedores no debe romper la restricción started_at >= created_at
         GenericExecuteSpec s = db.sql("""
-                update processing_jobs set status = 'DONE', result_path = :r, started_at = coalesce(cast(:s as timestamptz), started_at, now()),
-                       finished_at = now() where id = :id""").bind("id", id).bind("r", resultPath);
+                update processing_jobs set status = 'DONE', result_path = :r,
+                       started_at = greatest(created_at, coalesce(cast(:s as timestamptz), started_at, now())),
+                       finished_at = now() where id = :id""").bind("id", id);
+        s = bind(s, "r", resultPath, String.class);
         return bind(s, "s", startedAt, OffsetDateTime.class).then();
     }
 
     /** status: FAILED (falló tras aceptarse) o REJECTED (no se aceptó: validación, cola llena). */
     public Mono<Void> markError(UUID id, String status, String code, String message) {
-        return db.sql("""
+        GenericExecuteSpec s = db.sql("""
                 update processing_jobs set status = cast(:st as job_status), error_code = :c, error_message = :m, finished_at = now()
-                 where id = :id""").bind("id", id).bind("st", status).bind("c", code).bind("m", message).then();
+                 where id = :id""").bind("id", id).bind("st", status);
+        s = bind(s, "c", code, String.class);
+        return bind(s, "m", message, String.class).then();
     }
 
     /** Persistencia de métricas; con launched=false todo lo de lanzamiento va NULL (la base lo exige). */

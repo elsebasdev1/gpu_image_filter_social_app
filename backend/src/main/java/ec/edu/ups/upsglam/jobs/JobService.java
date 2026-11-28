@@ -83,8 +83,8 @@ public class JobService {
         UUID id = UUID.randomUUID();
         String original = user + "/" + id + "/original." + tipo.extension();
         return repo.insert(id, user, filter, paramsJson, original, idemKey)
-                .then(gpu.submit(id, user, bytes, "original." + tipo.extension(), tipo.mime(), filter, paramsJson)
-                        .onErrorResume(ApiException.class, e -> registrarRechazo(id, user, filter, e).then(Mono.error(e))))
+                .then(Mono.defer(() -> gpu.submit(id, user, bytes, "original." + tipo.extension(), tipo.mime(), filter, paramsJson)
+                        .onErrorResume(ApiException.class, e -> registrarRechazo(id, user, filter, e).then(Mono.error(e)))))
                 .flatMap(g -> {
                     log.info("job aceptado jobId={} userId={} filter={}", id, user, filter);
                     desacoplar(id, user, filter, bytes, tipo, original);
@@ -125,8 +125,8 @@ public class JobService {
         String resultado = user + "/" + id + "/result.jpg";
         return gpu.result(id, user)
                 .flatMap(bytes -> storage.upload(StorageClient.RESULTS, resultado, bytes, "image/jpeg"))
-                .then(tx.transactional(repo.insertMetrics(id, user, filter, "DONE", g.metrics(), null, null)
-                        .then(repo.markDone(id, resultado, parse(g.startedAt())))))
+                .then(Mono.defer(() -> tx.transactional(repo.insertMetrics(id, user, filter, "DONE", g.metrics(), null, null)
+                        .then(Mono.defer(() -> repo.markDone(id, resultado, parse(g.startedAt())))))))
                 .doOnSuccess(v -> log.info("job DONE jobId={} userId={} kernelMs={} totalThreads={}", id, user,
                         g.metrics().path("kernel_ms").asText(), g.metrics().path("total_threads").asText()));
     }
