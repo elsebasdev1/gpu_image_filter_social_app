@@ -10,7 +10,7 @@ ENV DEBIAN_FRONTEND=noninteractive PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 
     PATH="/opt/venv/bin:$PATH"
 
 RUN apt-get update -qq && \
-    apt-get install -y -qq --no-install-recommends build-essential python3 python3-dev && \
+    apt-get install -y -qq --no-install-recommends build-essential python3 python3-dev curl ca-certificates librsvg2-bin && \
     rm -rf /var/lib/apt/lists/*
 
 COPY --from=ghcr.io/astral-sh/uv:0.13.9 /uv /bin/uv
@@ -18,6 +18,11 @@ WORKDIR /app
 COPY requirements.txt .
 RUN uv venv /opt/venv --python /usr/bin/python3 && \
     uv pip install --python /opt/venv/bin/python -r requirements.txt
+
+# Logotipo oficial UPS (SVG -> PNG RGBA 1024 px). Se descarga al construir; el repositorio no versiona imágenes.
+ARG LOGO_URL=https://www.ups.edu.ec/documents/20121/50266/logoupscolor.svg
+RUN mkdir -p /app/recursos && curl -fsSL "$LOGO_URL" -o /tmp/logo.svg && \
+    rsvg-convert -w 1024 /tmp/logo.svg -o /app/recursos/ups_logo.png && rm /tmp/logo.svg
 
 COPY app ./app
 COPY kernels ./kernels

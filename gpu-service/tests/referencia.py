@@ -35,3 +35,31 @@ def a_u8(valores: np.ndarray, desplazamiento: float = 0.0) -> np.ndarray:
     """Truncar hacia cero y recortar, como planos_a_rgb. Devuelve (alto, ancho, 3) uint8."""
     v = np.clip(np.trunc(valores + desplazamiento), 0, 255).astype(np.uint8)
     return np.transpose(v, (1, 2, 0))
+
+
+SEPIA = np.array([[0.393, 0.769, 0.189], [0.349, 0.686, 0.168], [0.272, 0.534, 0.131]])
+AZUL, AZUL_CLARO, AMARILLO = (np.array(c, dtype=np.float64) for c in ((0, 57, 118), (102, 136, 173), (252, 192, 0)))
+
+
+def sepia(img_hwc: np.ndarray, intensidad: float) -> np.ndarray:
+    """(3, alto, ancho) float64: clip(M*rgb, 0, 255) mezclado con el original (antes del recorte final)."""
+    f = img_hwc.astype(np.float64)
+    s = np.minimum(f @ SEPIA.T, 255.0)
+    return np.transpose(f + (s - f) * intensidad, (2, 0, 1))
+
+
+def ups_base(img_hwc: np.ndarray, i: float) -> np.ndarray:
+    """Duotono + viñeta del efecto UPS (sin placa ni logo). Devuelve (3, alto, ancho) float64."""
+    f = img_hwc.astype(np.float64)
+    h, w, _ = f.shape
+    L = ((0.299 * f[..., 0] + 0.587 * f[..., 1] + 0.114 * f[..., 2]) / 255.0)[..., None]
+    duo = np.where(L < 0.5, AZUL + (AZUL_CLARO - AZUL) * (L / 0.5),
+                   AZUL_CLARO + (AMARILLO - AZUL_CLARO) * ((L - 0.5) / 0.5))
+    base = f + (duo - f) * i
+    cx, cy = (w - 1) / 2, (h - 1) / 2
+    yy, xx = np.mgrid[0:h, 0:w]
+    d = np.sqrt((xx - cx) ** 2 + (yy - cy) ** 2) / np.sqrt(cx ** 2 + cy ** 2 + 1e-6)
+    t = np.clip((d - 0.45) / 0.55, 0, 1)
+    v = (i * 0.55 * t * t * (3 - 2 * t))[..., None]
+    base = base + (AZUL - base) * v
+    return np.transpose(base, (2, 0, 1))

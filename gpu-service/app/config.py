@@ -22,3 +22,7 @@ HILOS_DEFECTO = 256
 # --- GPU ------------------------------------------------------------------------------------
 GPU_ORDINAL = _int("GPU_ORDINAL", 0)
 KERNELS_DIR = Path(os.environ.get("KERNELS_DIR", Path(__file__).resolve().parent.parent / "kernels"))
+
+# --- Recursos --------------------------------------------------------------------------------
+# Logotipo oficial (PNG RGBA). El Dockerfile lo descarga de ups.edu.ec y lo convierte al construir la imagen.
+LOGO_PATH = Path(os.environ.get("LOGO_PATH", "/app/recursos/ups_logo.png"))

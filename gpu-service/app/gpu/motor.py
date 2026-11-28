@@ -21,8 +21,9 @@ Ciclo de una solicitud (`procesar`), imagen RGB entrelazada u8 de n = ancho*alto
 8. D2H del rgb u8 final.                                          -> evento CUDA
 9. Sincronización (`event.synchronize()`) antes de leer tiempos; liberar VRAM en `finally`.
 
-Métricas de lanzamiento: bloque=(hilos,1), grid=(ceil(n/hilos),3), hilos totales =
-grid_x*grid_y*block_x*block_y. `kernel_ms` es el tiempo del kernel del filtro (eventos CUDA);
+Métricas de lanzamiento: bloque=(hilos,1); grid=(ceil(n/hilos),3) en convolución y Sobel (un plano
+por canal) o (ceil(n/hilos),1) en sepia y UPS (un hilo procesa los 3 canales de su píxel);
+hilos totales = grid_x*grid_y*block_x*block_y. `kernel_ms` es el tiempo del kernel del filtro (eventos CUDA);
 las conversiones u8<->f32 se reportan aparte en `auxiliares_ms`.
 """
 
@@ -34,7 +35,7 @@ from time import perf_counter
 import numpy as np
 
 from .. import config
-from .filtros import Plan, planificar
+from .filtros import Plan, geometria_logo, planificar
 
 FLOAT_SIZE = 4
 CANALES = 3
@@ -42,6 +43,8 @@ CANALES = 3
 FIRMAS = {
     "convolucionGPU": "PPPiii",
     "sobelGPU": "PPii",
+    "sepiaGPU": "PPif",
+    "upsGPU": "PPiifP" + "i" * 11,
     "rgb_a_planos": "PPi",
     "planos_a_rgb": "PPif",
 }
@@ -63,6 +66,10 @@ class MemoriaGPUInsuficiente(ErrorGPU):
 
 class ErrorProcesamiento(ErrorGPU):
     codigo = "error_procesamiento"
+
+
+class RecursoNoDisponible(ErrorGPU):
+    codigo = "recurso_no_disponible"
 
 
 @dataclass
@@ -104,6 +111,8 @@ class MotorGPU:
         self._ctx = None
         self._device = None
         self._f: dict = {}
+        self._d_logo = None          # logo RGBA u8 en VRAM (se sube una vez)
+        self._logo_dim = (0, 0)
         self.info: dict = {}
 
     # ------------------------------------------------------------------ inicio
@@ -145,6 +154,7 @@ class MotorGPU:
             self.cerrar()
             raise ErrorProcesamiento(f"Falló la compilación/carga de los kernels: {e}") from e
 
+        self._cargar_logo_por_defecto()
         dev = self._device
         cc = dev.compute_capability()
         self.info = {
@@ -160,8 +170,38 @@ class MotorGPU:
         }
         return self.info
 
+    # ------------------------------------------------------------------- logo
+    def _cargar_logo_por_defecto(self) -> None:
+        ruta = config.LOGO_PATH
+        if not ruta.is_file():
+            return  # el filtro `ups` responderá recurso_no_disponible; los demás siguen funcionando
+        from PIL import Image
+
+        with Image.open(ruta) as im:
+            self.cargar_logo(np.asarray(im.convert("RGBA"), dtype=np.uint8))
+
+    def cargar_logo(self, rgba: np.ndarray | None) -> None:
+        """Sube el logo (alto, ancho, 4) u8 a la VRAM; None lo descarta. Hilo dueño del contexto."""
+        if self._d_logo is not None:
+            self._d_logo.free()
+            self._d_logo, self._logo_dim = None, (0, 0)
+        if rgba is None:
+            return
+        if rgba.ndim != 3 or rgba.shape[2] != 4 or rgba.dtype != np.uint8:
+            raise ErrorProcesamiento("El logo debe ser un arreglo (alto, ancho, 4) uint8.")
+        buf = np.ascontiguousarray(rgba)
+        self._d_logo = self._cuda.mem_alloc(buf.nbytes)
+        self._cuda.memcpy_htod(self._d_logo, buf)
+        self._logo_dim = (buf.shape[1], buf.shape[0])
+
     def cerrar(self) -> None:
         """Libera el contexto (debe llamarse desde el hilo dueño)."""
+        if self._d_logo is not None:
+            try:
+                self._d_logo.free()
+            except Exception:
+                pass
+            self._d_logo = None
         if self._ctx is not None:
             try:
                 self._ctx.pop()
@@ -188,6 +228,9 @@ class MotorGPU:
             raise ErrorProcesamiento(f"{hilos} hilos/bloque supera el máximo de la GPU "
                                      f"({self.info['max_hilos_por_bloque']}).")
         plan: Plan = planificar(filtro, params)  # lanza ParametroInvalido antes de tocar la GPU
+        if plan.kernel == "upsGPU" and self._d_logo is None:
+            raise RecursoNoDisponible(
+                f"El logotipo de la UPS no está cargado (se esperaba en {config.LOGO_PATH}).")
 
         bytes_planos = CANALES * n * FLOAT_SIZE
         bytes_mask = len(plan.mascara) * FLOAT_SIZE if plan.mascara else 0
@@ -200,11 +243,13 @@ class MotorGPU:
         t_seccion = perf_counter()
         t = TiemposGPU()
         bloques = (n + hilos - 1) // hilos
-        grid, block = (bloques, CANALES, 1), (hilos, 1, 1)
+        grid_y = CANALES if plan.canal_en_y else 1
+        grid, block = (bloques, grid_y, 1), (hilos, 1, 1)
         f_pack, f_unpack, f_kernel = self._f["rgb_a_planos"], self._f["planos_a_rgb"], self._f[plan.kernel]
         ev = [cuda.Event() for _ in range(8)]
         d_rgb_in = d_p_in = d_p_out = d_rgb_out = d_mask = None
         h_out = bytearray(n * CANALES)
+        detalles_ups: dict = {}
         flotantes = np.empty(CANALES * n, dtype=np.float32) if devolver_flotantes else None
         try:
             t_r = perf_counter()
@@ -231,8 +276,17 @@ class MotorGPU:
             ev[4].record()                                               # kernel del filtro
             if plan.kernel == "convolucionGPU":
                 f_kernel.prepared_call(grid, block, d_p_in, d_p_out, d_mask, plan.tam_mascara, ancho, alto)
-            else:
+            elif plan.kernel == "sobelGPU":
                 f_kernel.prepared_call(grid, block, d_p_in, d_p_out, ancho, alto)
+            elif plan.kernel == "sepiaGPU":
+                f_kernel.prepared_call(grid, block, d_p_in, d_p_out, n, np.float32(plan.intensidad))
+            else:  # upsGPU
+                lg = geometria_logo(ancho, alto, *self._logo_dim)
+                detalles_ups.update(lg)
+                f_kernel.prepared_call(
+                    grid, block, d_p_in, d_p_out, ancho, alto, np.float32(plan.intensidad),
+                    self._d_logo, self._logo_dim[0], self._logo_dim[1],
+                    lg["lx"], lg["ly"], lg["lw"], lg["lh"], lg["px0"], lg["py0"], lg["px1"], lg["py1"], lg["radio"])
             ev[5].record()
 
             ev[6].record()
@@ -264,8 +318,9 @@ class MotorGPU:
         t.gpu_total_ms = t.h2d_ms + t.kernel_ms + t.auxiliares_ms + t.d2h_ms
         t.seccion_ms = (perf_counter() - t_seccion) * 1000.0
         return ResultadoGPU(
-            rgb=bytes(h_out), ancho=ancho, alto=alto, bloque=(hilos, 1), grid=(bloques, CANALES),
-            hilos_totales=bloques * CANALES * hilos * 1, tiempos=t,
+            rgb=bytes(h_out), ancho=ancho, alto=alto, bloque=(hilos, 1), grid=(bloques, grid_y),
+            hilos_totales=bloques * grid_y * hilos * 1, tiempos=t,
             flotantes=flotantes.reshape(CANALES, alto, ancho) if devolver_flotantes else None,
-            detalles={"filtro": filtro, "kernel": plan.kernel, "desplazamiento": plan.desplazamiento},
+            detalles={"filtro": filtro, "kernel": plan.kernel, "desplazamiento": plan.desplazamiento,
+                      **({"logo": detalles_ups} if detalles_ups else {})},
         )
