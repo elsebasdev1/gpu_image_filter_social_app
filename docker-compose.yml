@@ -13,6 +13,9 @@ services:
       MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-16}
       MAX_PIXELES: ${MAX_PIXELES:-16000000}
       MAX_LADO: ${MAX_LADO:-6000}
+      TAMANO_COLA: ${TAMANO_COLA:-8}
+      MAX_DECODIFICACIONES: ${MAX_DECODIFICACIONES:-2}   # hilos de decodificación de imagen (CPU)
+      MAX_CODIFICACIONES: ${MAX_CODIFICACIONES:-2}       # hilos de codificación del resultado (CPU)
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/health').status==200 else 1)"]
       interval: 10s

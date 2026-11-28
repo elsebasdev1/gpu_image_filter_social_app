@@ -1,0 +1,9 @@
+{
+  "name": "UPS effect on a 1920x1080 JPEG",
+  "filter": "ups",
+  "params": {"intensity": 0.8},
+  "resolution": "1920x1080",
+  "format": "JPEG quality 85 (~300 KB)",
+  "image_seeds": [11, 12, 13, 14],
+  "justification": "The app resizes every photo to at most 1920 px on the long side before uploading (docs/api.md), so 1920x1080 is the largest realistic input. The UPS effect is the institutional composition (duotone + vignette + logo blend) and exercises the whole pipeline: decode, GPU transfer, a custom kernel, JPEG encode, Storage upload and download. Four different images (one per user group) let every result be checked against a pre-validated SHA-256, so a result delivered to the wrong user is detected."
+}

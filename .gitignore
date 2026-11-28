@@ -27,3 +27,4 @@ assets/
 # documentación interna
 tarea.md
 install_stack.md
+loadtest/data/

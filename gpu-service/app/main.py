@@ -61,7 +61,7 @@ def create_app(motor: MotorGPU | None = None, tam_cola: int | None = None,
     trabajador = TrabajadorGPU(motor or MotorGPU(config.GPU_ORDINAL),
                                tam_cola if tam_cola is not None else config.TAMANO_COLA,
                                tiempo_max_cola_s if tiempo_max_cola_s is not None else config.TIEMPO_MAX_COLA_S)
-    pool_codificacion = ThreadPoolExecutor(max_workers=2, thread_name_prefix="codificacion")
+    pool_codificacion = ThreadPoolExecutor(max_workers=config.MAX_CODIFICACIONES, thread_name_prefix="codificacion")
 
     @asynccontextmanager
     async def ciclo(app: FastAPI):

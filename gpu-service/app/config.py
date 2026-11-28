@@ -27,6 +27,7 @@ FORMATOS_SALIDA = ("png", "jpeg")
 TAMANO_COLA = _int("TAMANO_COLA", 8)
 TIEMPO_MAX_COLA_S = _int("TIEMPO_MAX_COLA_S", 120)   # un trabajo que espera más se descarta (FAILED/cola_timeout)
 MAX_DECODIFICACIONES = _int("MAX_DECODIFICACIONES", 2)  # decodificaciones simultáneas de imagen (CPU/RAM)
+MAX_CODIFICACIONES = _int("MAX_CODIFICACIONES", 2)      # hilos que codifican y guardan el resultado (fuera del hilo de la GPU)
 MAX_WAIT_S = 60
 
 # --- Resultados temporales ----------------------------------------------------------------------
