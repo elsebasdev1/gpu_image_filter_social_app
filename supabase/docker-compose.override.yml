@@ -1,0 +1,39 @@
+# UPSGlam: recorte del Supabase oficial para uso académico en una sola máquina.
+#  - Se desactivan supavisor (pooler), imgproxy y edge functions (no se usan).
+#  - Postgres se publica SOLO en 127.0.0.1:54322 para inspección/psql.
+#  - Gateway y Postgres se unen a la red externa `upsglam-net` para que el backend
+#    (otro compose) los alcance por nombre: supabase-gateway:8000 y supabase-db:5432.
+# Crear la red una vez:  docker network create upsglam-net
+services:
+  supavisor:
+    profiles: ["off"]
+  imgproxy:
+    profiles: ["off"]
+  functions:
+    profiles: ["off"]
+
+  storage:
+    depends_on: !override
+      db:
+        condition: service_healthy
+    environment:
+      ENABLE_IMAGE_TRANSFORMATION: "false"
+
+  db:
+    ports:
+      - "127.0.0.1:54322:5432"
+    networks:
+      default: {}
+      upsglam-net:
+        aliases: [supabase-db]
+
+  api-gw:
+    networks:
+      default:
+        aliases: [envoy, kong]
+      upsglam-net:
+        aliases: [supabase-gateway]
+
+networks:
+  upsglam-net:
+    external: true
