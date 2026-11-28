@@ -37,7 +37,7 @@ public class SecurityConfig {
                 .httpBasic(ServerHttpSecurity.HttpBasicSpec::disable)
                 .formLogin(ServerHttpSecurity.FormLoginSpec::disable)
                 .authorizeExchange(a -> a
-                        .pathMatchers("/api/auth/register", "/api/auth/login", "/api/auth/refresh").permitAll()
+                        .pathMatchers("/api/auth/register", "/api/auth/login", "/api/auth/refresh", "/api/config").permitAll()
                         .pathMatchers("/actuator/health", "/actuator/health/**").permitAll()
                         .anyExchange().authenticated())
                 .oauth2ResourceServer(o -> o.jwt(j -> { }).authenticationEntryPoint(entryPoint()))

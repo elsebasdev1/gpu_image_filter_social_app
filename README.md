@@ -5,7 +5,7 @@ Los usuarios suben una foto, le aplican un filtro ejecutado en GPU (PyCUDA) y la
 
 | Componente | Tecnología | Estado |
 |---|---|---|
-| App móvil | Flutter (Android) | pendiente |
+| App móvil | Flutter (Android) | **pendiente** (a cargo de otro integrante; guía en [docs/pendientes_y_guia_flutter.md](docs/pendientes_y_guia_flutter.md)) |
 | Backend integrador | Java 21, Spring WebFlux, R2DBC | auth, perfil, procesamiento, historial y módulo social listos |
 | Servicio GPU | Python, FastAPI, PyCUDA | listo (ver [gpu-service/README.md](gpu-service/README.md)) |
 | Datos, auth, storage, realtime | Supabase (self-hosted) | listo |
@@ -24,9 +24,24 @@ App ──► nginx :8080 ───────┼─► backend (réplica N) �
 - El backend **no guarda estado** (todo está en PostgreSQL y Storage): cualquier réplica atiende cualquier solicitud, y se escala sin tocar nginx.
 - Los contenedores propios se hablan por nombre de servicio en la red `upsglam-net` (`gpu-service`, `backend`, `supabase-gateway`).
 
-## Requisitos
+## Requisitos y entorno de referencia
 Docker + Compose, NVIDIA Container Toolkit y una GPU NVIDIA con controlador compatible con CUDA 12+.
 Verificar: `docker run --rm --gpus all nvidia/cuda:12.6.3-base-ubuntu24.04 nvidia-smi -L`.
+
+Entorno con el que se desarrolló y midió (detalle completo y generado automáticamente en [docs/evidencia/carga-local/local-2/environment.json](docs/evidencia/carga-local/local-2/environment.json)):
+
+| | |
+|---|---|
+| CPU / RAM | AMD Ryzen 9 6900HS (16 hilos) / 30 GB |
+| Sistema operativo | Arch Linux, kernel 7.3.6 |
+| GPU y controlador | NVIDIA GeForce RTX 3060 Laptop 6 GB, controlador 620.73.04 (CUDA 13.5) |
+| CUDA en la imagen del servicio GPU | toolkit 13.4 (`nvidia/cuda:13.4.3-devel-ubuntu24.04`); requiere un controlador con soporte CUDA ≥ 13.4 (cambiar la imagen base en `gpu-service/Dockerfile` si el controlador es más antiguo) |
+| Python / PyCUDA | 3.12.3 / 2026.1 (versiones fijadas en `gpu-service/requirements.txt`) |
+| Java / Spring Boot | OpenJDK 21 / 3.5.16 (se compila dentro de Docker; no hace falta JDK en el anfitrión) |
+| Docker / Compose | 29.10.1 / 5.8.0; nginx 1.27; Supabase self-hosted con PostgreSQL 17 |
+| Pruebas de carga | k6 2.4.0 |
+
+**Scripts de prueba en Python** (e2e de Realtime y balanceo, análisis de k6): `python3 -m venv .venv && . .venv/bin/activate && pip install -r scripts/requirements.txt`. Los scripts `e2e_social.py`, `e2e_uploads.py` y `e2e_backend.sh` solo usan la biblioteca estándar e ImageMagick (`magick`).
 
 ## Puesta en marcha de Supabase (listo)
 ```bash
@@ -62,15 +77,15 @@ API: [docs/api.md](docs/api.md) · servicio GPU: [gpu-service/README.md](gpu-ser
 ## Pruebas
 | Qué | Comando | Cubre |
 |---|---|---|
-| JUnit del backend (224) | `sh scripts/test_backend.sh` | clientes (Auth, Storage, GPU) con servidor simulado, `JobService`, módulo social, seguridad JWT, controladores y 34 pruebas de repositorios contra el Postgres real (con rollback). Cobertura JaCoCo ≈ 96 % |
+| JUnit del backend (226) | `sh scripts/test_backend.sh` | clientes (Auth, Storage, GPU) con servidor simulado, `JobService`, módulo social, seguridad JWT, controladores y 34 pruebas de repositorios contra el Postgres real (con rollback). Cobertura JaCoCo ≈ 96 % |
 | Servicio GPU (96) | `docker compose run --rm gpu-service pytest -q` | filtros contra referencia numpy, API, cola, aislamiento, fallos |
 | Base de datos (35) | `bash supabase/tests/smoke.sh` | restricciones, RLS y Storage |
 | API de extremo a extremo | `bash scripts/e2e_backend.sh` | auth, 6 filtros, historial, idempotencia, errores |
 | Carga, estrés y recuperación | `sh loadtest/run_all.sh` | plan k6 completo (≈ 30 min) con análisis y gráficas; ver [loadtest/README.md](loadtest/README.md) y los resultados en [docs/pruebas_carga.md](docs/pruebas_carga.md) |
-| Balanceo y réplicas | `~/dev/tools/pyenv/bin/python scripts/e2e_lb.py` | reparto, estado compartido, exposición, límites, escalado 2→3→2, `kill -9` bajo carga, apagado ordenado, WebSocket de 80 s, recuperación (cambia temporalmente las réplicas) |
+| Balanceo y réplicas | `python3 scripts/e2e_lb.py` | reparto, estado compartido, exposición, límites, escalado 2→3→2, `kill -9` bajo carga, apagado ordenado, WebSocket de 80 s, recuperación (cambia temporalmente las réplicas) |
 | Social estilo Instagram | `python3 scripts/e2e_social.py` | publicar, feed paginado, likes (concurrentes), comentarios y permisos, perfiles, búsqueda, avatar |
 | Carga de imágenes | `python3 scripts/e2e_uploads.py` | tamaños hasta 16 Mpx, 10 formatos/variantes, EXIF, límites, exactitud, 24 trabajos de 2 usuarios, saturación |
-| Realtime | `~/dev/tools/pyenv/bin/python scripts/e2e_realtime.py` | eventos en vivo de jobs, publicaciones, likes, comentarios; RLS; reconexión (`pip install websockets`) |
+| Realtime | `python3 scripts/e2e_realtime.py` | eventos en vivo de jobs, publicaciones, likes, comentarios; RLS; reconexión (requiere el venv de arriba) |
 
 ## Variables de entorno
 Ver [.env.example](.env.example). Los secretos de servidor nunca van en el código ni en la APK
@@ -81,8 +96,9 @@ Ver [.env.example](.env.example). Los secretos de servidor nunca van en el códi
 supabase/      compose recortado, migraciones SQL, seed, pruebas
 gpu-service/   servicio REST PyCUDA y kernels propios
 backend/       Spring WebFlux
-mobile/        app Flutter
+mobile/        app Flutter (pendiente)
 nginx/         balanceador y proxy
-loadtest/      escenarios k6
-docs/          modelo relacional, API, informe
+loadtest/      plan k6, datos reproducibles, análisis
+scripts/       pruebas de extremo a extremo y utilidades
+docs/          API, modelo relacional, resultados de carga, pendientes y guía para Flutter
 ```

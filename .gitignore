@@ -16,7 +16,7 @@ mobile/.dart_tool/
 loadtest/results/
 *.apk
 # imágenes y recursos binarios (no se versionan)
-assets/
+/assets/
 *.png
 *.jpg
 *.jpeg
@@ -28,3 +28,11 @@ assets/
 tarea.md
 install_stack.md
 loadtest/data/
+
+# La app Flutter sí necesita sus imágenes e íconos (el resto de imágenes no se versiona)
+!mobile/**/*.png
+!mobile/**/*.jpg
+!mobile/**/*.jpeg
+!mobile/**/*.webp
+!mobile/**/*.svg
+!mobile/**/*.gif

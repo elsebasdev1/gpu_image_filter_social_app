@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Analysis of a k6 campaign: tables per level, repeat consistency, recovery, time decomposition (queue / GPU / encode / rest),
 DB-vs-service-log check, resource evidence for bottlenecks, charts and report.md.
-  ~/dev/tools/pyenv/bin/python loadtest/analyze.py <RUN_ID>
+  python3 loadtest/analyze.py <RUN_ID>
 Only successful processings (DONE + complete download + result identical to the pre-validated hash) count for latency and throughput.
 Rejections (HTTP 429) and errors/timeouts are counted separately and never as completed processings."""
 import csv, glob, gzip, json, os, re, sys, time

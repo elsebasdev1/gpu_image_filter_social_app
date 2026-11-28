@@ -3,7 +3,7 @@
 
 Verifica que la app podrá recibir en vivo: estado de sus procesamientos, likes, comentarios y publicaciones; que los
 filtros funcionan; que RLS impide recibir datos ajenos o sin sesión; y que tras reconectar se siguen recibiendo eventos.
-Requiere:  ~/dev/tools/pyenv/bin/pip install websockets      Uso:  ~/dev/tools/pyenv/bin/python scripts/e2e_realtime.py
+Requiere:  pip install -r scripts/requirements.txt      Uso:  python3 scripts/e2e_realtime.py
 """
 import asyncio, json, os, subprocess, sys, time, urllib.request, urllib.error, uuid
 import websockets

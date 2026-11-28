@@ -60,7 +60,7 @@ sh monitor_generator.sh stop $RUN_ID
 # de vuelta en la laptop
 rsync -a <usuario>@<home-server>:~/upsglam-loadtest/results/$RUN/ loadtest/results/$RUN/
 sh loadtest/monitor.sh stop $RUN; sh loadtest/collect.sh $RUN $(cat /tmp/since)
-~/dev/tools/pyenv/bin/python loadtest/analyze.py $RUN
+python3 loadtest/analyze.py $RUN
 ```
 Requisitos: la laptop acepta conexiones al 8080 (firewall) y los relojes de ambos equipos están sincronizados (NTP). Las URLs firmadas se reescriben hacia `BASE_URL`, no hace falta cambiar `SUPABASE_PUBLIC_URL`.
 

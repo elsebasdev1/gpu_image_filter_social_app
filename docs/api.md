@@ -4,6 +4,17 @@ Base: `http://<host>:8080` (detrás de nginx en el despliegue final). JSON, codi
 Autenticación: `Authorization: Bearer <access_token>` (JWT emitido por Supabase Auth; el backend verifica la firma HS256, `exp` y `aud=authenticated`).
 Errores: `{"error": {"code": "...", "message": "..."}}`.
 
+## Configuración pública (la app solo necesita la URL de la API)
+`GET /api/config` (sin token) devuelve lo que la app necesita para arrancar, de modo que **la única configuración de la APK es la URL de la API**:
+```json
+{"apiVersion":"1.0.0",
+ "supabase":{"url":"http://<host>:8080/supabase","anonKey":"<clave pública>","realtimeUrl":"ws://<host>:8080/supabase/realtime/v1/websocket"},
+ "images":{"maxLongSidePx":1920,"jpegQuality":85,"maxUploadBytes":16777216,"accepted":["image/jpeg","image/png","image/bmp"],"avatarMaxBytes":2097152},
+ "processing":{"suggestedPollMs":[100,150,250,500],"timeoutSeconds":180},
+ "limits":{"captionMax":500,"commentMax":500,"defaultPageSize":20,"maxPageSize":50}}
+```
+La `anonKey` es pública por diseño (solo permite lo que las políticas RLS autorizan); los secretos de servidor nunca se exponen.
+
 ## Autenticación (Supabase Auth)
 | Método y ruta | Cuerpo | Respuesta |
 |---|---|---|
@@ -70,6 +81,11 @@ Todas las rutas exigen `Authorization: Bearer`. El usuario sale siempre del JWT.
 
 ### Tiempo real
 La app escribe siempre por el backend y **lee en vivo** suscribiéndose a Supabase Realtime (`postgres_changes`, con su JWT; RLS filtra lo que cada usuario puede recibir): `posts` (publicaciones nuevas, ediciones, borrados), `likes` y `comments` (filtro `post_id=eq.<id>`; los DELETE traen `old_record` completo) y `processing_jobs` (estado de sus procesamientos; solo los propios). Esperar el mensaje `system` «Subscribed to PostgreSQL» antes de contar con recibir eventos.
+
+## Archivos temporales y resultados fallidos
+- El servicio GPU nunca escribe la imagen original en disco; su resultado temporal se borra al terminar el procesamiento (el backend lo mueve a Storage y pide la limpieza), por `DELETE`, por TTL de 15 min o al reiniciar (detalle en [gpu-service/README.md](../gpu-service/README.md)).
+- En Storage, el original se sube al aceptarse el trabajo y se conserva como parte del historial; un procesamiento `FAILED` o `REJECTED` **no deja resultado**: solo su fila en el historial (estado, error y métricas con `launched=false`). Un original sin resultado puede quedar en `originals` tras un `FAILED`; el barrido de huérfanos marca `FAILED` los trabajos que quedaron sin terminar.
+- Al borrar una publicación se borra su copia pública; los archivos del procesamiento (`originals`, `results`) permanecen mientras exista su historial.
 
 ## Flujo de una solicitud (resumen)
 1. La app envía la imagen **ya redimensionada y comprimida** (ver política más abajo) con su JWT.

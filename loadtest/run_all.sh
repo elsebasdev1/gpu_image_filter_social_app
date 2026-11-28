@@ -30,5 +30,5 @@ for ph in $PHASES; do
 done
 sh loadtest/monitor.sh stop $RUN_ID
 sh loadtest/collect.sh $RUN_ID $SINCE
-~/dev/tools/pyenv/bin/python loadtest/analyze.py $RUN_ID
+${PYTHON:-python3} loadtest/analyze.py $RUN_ID
 echo "=== done: loadtest/results/$RUN_ID (report.md, levels.csv, charts) ==="

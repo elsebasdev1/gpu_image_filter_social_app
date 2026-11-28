@@ -213,7 +213,7 @@ try:
     dur, lat, r = asyncio.run(largo())
     chk(dur > 65, f"conexión abierta {dur:.0f} s con {lat} latidos; sigue viva (respuesta: {r.get('event')})")
 except ImportError:
-    print("SKIP  falta websockets (~/dev/tools/pyenv/bin/pip install websockets)")
+    print("SKIP  falta websockets (pip install -r scripts/requirements.txt)")
 
 print("--- 9. si NINGUNA réplica responde, el cliente recibe JSON y el sistema se recupera solo")
 reps = replicas()
