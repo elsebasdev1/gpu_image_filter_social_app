@@ -91,6 +91,19 @@ def test_consulta_posterior_sin_espera(servicio):
     assert esperar(c, USER_A, r.json()["job_id"])["status"] == "DONE"
 
 
+def test_espera_larga_en_get(servicio):
+    c = servicio(MotorLento(0.5))
+    r = enviar(c, USER_A, imagen_bytes(), "sepia", wait=0)
+    jid = r.json()["job_id"]
+    t0 = time.time()
+    d = c.get(f"/jobs/{jid}?wait_s=10", headers={"X-User-Id": USER_A}).json()
+    assert d["status"] == "DONE" and 0.3 < time.time() - t0 < 5     # retuvo la respuesta hasta terminar
+    t0 = time.time()
+    r2 = enviar(c, USER_A, imagen_bytes(), "sepia", wait=0)
+    corto = c.get(f"/jobs/{r2.json()['job_id']}?wait_s=0.1", headers={"X-User-Id": USER_A}).json()
+    assert corto["status"] in ("PENDING", "RUNNING") and time.time() - t0 < 0.45   # vence la espera sin terminar
+
+
 def test_salida_jpeg(servicio):
     c = servicio()
     d = enviar(c, USER_A, imagen_bytes(), "sepia", output="jpeg").json()

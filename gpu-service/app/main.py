@@ -224,8 +224,16 @@ def create_app(motor: MotorGPU | None = None, tam_cola: int | None = None,
         return job
 
     @app.get("/jobs/{job_id}")
-    async def estado(job_id: str, x_user_id: str | None = Header(None)):
-        return _propio(job_id, x_user_id).a_dict()
+    async def estado(job_id: str, wait_s: float = Query(0.0, ge=0.0), x_user_id: str | None = Header(None)):
+        """Con `wait_s` (≤60) la respuesta se retiene hasta que el trabajo termine o venza la espera
+        (espera larga: evita que el backend consulte en bucle bajo carga)."""
+        job = _propio(job_id, x_user_id)
+        if wait_s > 0 and not job.terminado():
+            try:
+                await asyncio.wait_for(job.evento.wait(), min(wait_s, config.MAX_WAIT_S))
+            except asyncio.TimeoutError:
+                pass
+        return job.a_dict()
 
     @app.get("/jobs/{job_id}/result")
     async def resultado(job_id: str, x_user_id: str | None = Header(None)):

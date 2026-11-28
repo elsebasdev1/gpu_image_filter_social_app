@@ -6,7 +6,7 @@ Los usuarios suben una foto, le aplican un filtro ejecutado en GPU (PyCUDA) y la
 | Componente | Tecnología | Estado |
 |---|---|---|
 | App móvil | Flutter (Android) | pendiente |
-| Backend integrador | Java 21, Spring WebFlux, R2DBC | pendiente |
+| Backend integrador | Java 21, Spring WebFlux, R2DBC | auth, perfil, procesamiento e historial listos; falta feed social |
 | Servicio GPU | Python, FastAPI, PyCUDA | listo (ver [gpu-service/README.md](gpu-service/README.md)) |
 | Datos, auth, storage, realtime | Supabase (self-hosted) | listo |
 | Balanceador | nginx | pendiente |
@@ -36,6 +36,14 @@ bash supabase/tests/smoke.sh                      # 35 comprobaciones de modelo,
 ```
 Panel de administración: http://localhost:8000 (credenciales `DASHBOARD_*` de `supabase/.env`).
 Modelo relacional: [docs/modelo_relacional.md](docs/modelo_relacional.md).
+
+## Backend y servicio GPU
+```bash
+sh scripts/sync-env.sh                  # genera .env desde supabase/.env (no se versiona)
+docker compose up -d --build            # gpu-service + backend (puerto 8080 solo en localhost)
+bash scripts/e2e_backend.sh             # prueba de extremo a extremo con el stack real
+```
+API: [docs/api.md](docs/api.md) · servicio GPU: [gpu-service/README.md](gpu-service/README.md).
 
 ## Variables de entorno
 Ver [.env.example](.env.example). Los secretos de servidor nunca van en el código ni en la APK
