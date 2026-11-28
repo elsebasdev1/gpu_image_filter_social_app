@@ -1,0 +1,15 @@
+Diagnostic probes (loadtest/probe.sh). Same laptop, 20 s each, default configuration (2 decode / 2 encode threads, 1 Storage instance) unless stated.
+
+GPU service ALONE (POST /jobs wait_s + GET result + DELETE; 1920x1080 JPEG, UPS effect):
+  vus=2   44.0 iterations/s
+  vus=8   55.3 iterations/s   gpu-service CPU peak 192 %
+  vus=32  55.2 iterations/s   gpu-service CPU peak 190 %
+
+Supabase Storage ALONE (upload original ~300 KB + upload result ~440 KB + sign + download):
+  vus=4   38.6 iterations/s   supabase-storage CPU peak 99 %
+  vus=16  39.9 iterations/s   supabase-storage CPU peak 85 %
+  vus=48  32.6 iterations/s   supabase-storage CPU peak 89 %
+
+Supabase Storage ALONE with 2 instances (Envoy balances them by DNS):
+  vus=16  43.4 iterations/s   storage-1 71 %, storage-2 79 %
+  vus=48  42.0 iterations/s   storage-1 67 %, storage-2 55 %

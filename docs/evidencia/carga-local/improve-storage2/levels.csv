@@ -1,0 +1,5 @@
+segment,level,window_s,started,completed_ok,rejected_429,interrupted,errors,timeouts,hash_mismatch,ok_pct,reject_pct,error_pct,e2e_p50_ms,e2e_p95_ms,e2e_p99_ms,e2e_max_ms,accept_to_done_p50_ms,accept_to_done_p95_ms,submit_http_p50_ms,submit_http_p95_ms,download_http_p50_ms,polls_per_job_mean,ok_per_second,http_requests_per_second
+stress,60,60,1741,1741,0,0,0,0,0,100.0,0.0,0.0,1120.0,1866.0,2349.4,2671,704.0,1536.0,178.0,464.0,7.0,3.3,28.2,155.0
+stress,100,60,2078,2078,0,0,0,0,0,100.0,0.0,0.0,1821.0,3036.9,3462.0,3987,1253.5,2067.7,277.5,816.0,70.5,4.2,34.2,213.4
+stress,120,60,2008,2008,0,0,0,0,0,100.0,0.0,0.0,2560.5,4515.9,5003.5,5463,1819.0,3262.6,489.0,1563.5,127.0,4.7,32.0,224.6
+stress,160,60,2186,2186,0,0,0,0,0,100.0,0.0,0.0,3367.0,4834.2,5232.4,6197,2132.5,3758.5,373.0,1750.2,394.0,5.3,35.0,267.2

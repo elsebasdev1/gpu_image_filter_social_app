@@ -1,0 +1,44 @@
+{
+ "run_id": "local-1",
+ "date": "2026-11-28T16:52:02-05:00",
+ "server": {
+  "cpu": "AMD Ryzen 9 6900HS with Radeon Graphics",
+  "threads": "16",
+  "ram": "30Gi",
+  "os": "Arch Linux / kernel 7.3.6-arch1-1",
+  "gpu": "NVIDIA GeForce RTX 3060 Laptop GPU, 6144 MiB, 620.73.04",
+  "cuda_host": "Build cuda_13.5.r13.5/compiler.39125733_0",
+  "docker": "Docker version 29.10.1, build c48360f51c",
+  "compose": "5.8.0",
+  "gpu_service": {
+   "python": "Python 3.12.3",
+   "pycuda": "2026.1",
+   "cuda_toolkit_in_image": "Build cuda_13.4.r13.4/compiler.38855100_0"
+  },
+  "backend": {
+   "java": "openjdk version \"21.0.13.1\" 2026-11-17 LTS",
+   "spring_boot": "3.5.16"
+  },
+  "nginx": "nginx version: nginx/1.27.5",
+  "postgres": "PostgreSQL 17.6 on x86_64-pc-linux-gnu, compiled by gcc (GCC",
+  "postgres_max_connections": "100",
+  "config": {
+   "TAMANO_COLA": "8",
+   "TIEMPO_MAX_COLA_S": "120",
+   "MAX_DECODIFICACIONES": "2",
+   "MAX_CODIFICACIONES": "2",
+   "MAX_UPLOAD_MB": "16",
+   "MAX_PIXELES": "16000000",
+   "MAX_LADO": "6000",
+   "DB_POOL_MAX_per_replica": "15",
+   "BACKEND_REPLICAS_running": 2
+  }
+ },
+ "generator": {
+  "location": "same laptop as the server (competes for CPU with the system under test)",
+  "base_url": "http://localhost:8080",
+  "k6": "k6 v2.4.0 (commit/dd9395906d, go1.26.11, linux/amd64)",
+  "network_note": "loopback (no physical network)",
+  "rtt_ms": "rtt min/avg/max/mdev = 0.016/0.033/0.046/0.010 ms"
+ }
+}
