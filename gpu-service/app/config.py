@@ -1,0 +1,24 @@
+"""Límites y parámetros del servicio. Todos se pueden sobrescribir con variables de entorno."""
+
+import os
+from pathlib import Path
+
+
+def _int(nombre: str, defecto: int) -> int:
+    return int(os.environ.get(nombre, defecto))
+
+
+# --- Límites de entrada (6 GB de VRAM: 16 Mpx usan ~0.5 GB por solicitud) -------------------
+MAX_UPLOAD_BYTES = _int("MAX_UPLOAD_MB", 16) * 1024 * 1024
+MAX_PIXELES = _int("MAX_PIXELES", 16_000_000)
+MAX_LADO = _int("MAX_LADO", 6000)
+MIN_LADO = 3
+FORMATOS_ENTRADA = {"JPEG", "PNG", "BMP"}
+
+# --- Parámetros de lanzamiento permitidos ---------------------------------------------------
+HILOS_PERMITIDOS = (64, 128, 256, 512, 1024)
+HILOS_DEFECTO = 256
+
+# --- GPU ------------------------------------------------------------------------------------
+GPU_ORDINAL = _int("GPU_ORDINAL", 0)
+KERNELS_DIR = Path(os.environ.get("KERNELS_DIR", Path(__file__).resolve().parent.parent / "kernels"))

@@ -1,0 +1,17 @@
+# Versiones fijadas (las mismas de la práctica 3, ya validadas con esta GPU y CUDA 13.4)
+fastapi==0.165.0
+starlette==1.10.0
+pydantic==2.14.4
+uvicorn==0.54.0
+python-multipart==0.0.34
+numpy==2.5.5
+pillow==13.0.0
+pycuda==2026.1
+pytools==2026.1.1
+mako==1.4.3
+platformdirs==4.14.8
+typing-extensions==4.16.0
+anyio==4.16.0
+# solo pruebas
+pytest==9.2.0
+httpx==0.28.1

@@ -1,0 +1,20 @@
+# Servicios propios de UPSGlam. Supabase vive en su propio compose (supabase/) y se alcanza por la red externa.
+# Crear la red una vez:  docker network create upsglam-net
+services:
+  gpu-service:
+    build: ./gpu-service
+    image: upsglam/gpu-service:dev
+    container_name: gpu-service
+    networks: [upsglam-net]
+    expose: ["8000"]           # solo visible dentro de la red; el backend lo llama por nombre
+    gpus: all
+    environment:
+      GPU_ORDINAL: ${GPU_ORDINAL:-0}
+      MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-16}
+      MAX_PIXELES: ${MAX_PIXELES:-16000000}
+      MAX_LADO: ${MAX_LADO:-6000}
+    restart: "no"
+
+networks:
+  upsglam-net:
+    external: true
