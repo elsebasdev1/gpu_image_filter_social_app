@@ -9,7 +9,7 @@ get() { grep -E "^$1=" supabase/.env | head -1 | cut -d= -f2-; }
 cat > .env <<ENV
 # Generado por scripts/sync-env.sh a partir de supabase/.env
 SUPABASE_URL=http://supabase-gateway:8000
-SUPABASE_PUBLIC_URL=${SUPABASE_PUBLIC_URL:-http://localhost:8000}
+SUPABASE_PUBLIC_URL=${SUPABASE_PUBLIC_URL:-http://localhost:8080/supabase}
 SUPABASE_ANON_KEY=$(get ANON_KEY)
 SUPABASE_SERVICE_ROLE_KEY=$(get SERVICE_ROLE_KEY)
 SUPABASE_JWT_SECRET=$(get JWT_SECRET)

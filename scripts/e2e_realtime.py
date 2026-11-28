@@ -9,7 +9,7 @@ import asyncio, json, os, subprocess, sys, time, urllib.request, urllib.error, u
 import websockets
 
 API = os.environ.get("API", "http://localhost:8080")
-SB = os.environ.get("SUPABASE", "http://localhost:8000")
+SB = os.environ.get("SUPABASE", "http://localhost:8080/supabase")   # a través de nginx, como la app
 ANON = [l.split("=", 1)[1].strip() for l in open(os.path.join(os.path.dirname(__file__), "..", "supabase", ".env")) if l.startswith("ANON_KEY=")][0]
 FAILS = 0
 LAT = []

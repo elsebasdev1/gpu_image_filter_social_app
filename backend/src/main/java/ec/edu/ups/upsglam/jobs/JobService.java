@@ -42,8 +42,11 @@ public class JobService {
     private final TransactionalOperator tx;
     private final ObjectMapper json;
     private final AppProperties props;
+    private final PipelineTracker tracker;
 
-    public JobService(JobRepository repo, GpuClient gpu, StorageClient storage, TransactionalOperator tx, ObjectMapper json, AppProperties props) {
+    public JobService(JobRepository repo, GpuClient gpu, StorageClient storage, TransactionalOperator tx, ObjectMapper json, AppProperties props,
+                      PipelineTracker tracker) {
+        this.tracker = tracker;
         this.repo = repo;
         this.gpu = gpu;
         this.storage = storage;
@@ -106,12 +109,12 @@ public class JobService {
 
     // ------------------------------------------------------------------------------------- flujo desacoplado
     private void desacoplar(UUID id, UUID user, String filter, byte[] bytes, ImageSniffer.Tipo tipo, String original) {
-        storage.upload(StorageClient.ORIGINALS, original, bytes, tipo.mime())
+        tracker.rastrear(storage.upload(StorageClient.ORIGINALS, original, bytes, tipo.mime())
                 .then(Mono.defer(() -> esperar(id, user)))
                 .flatMap(g -> "DONE".equals(g.status()) ? completar(id, user, filter, g) : fallar(id, user, filter, g))
                 .timeout(props.gpu().jobTimeout())
                 .onErrorResume(e -> fallarPorError(id, user, filter, e))
-                .then(Mono.defer(() -> gpu.delete(id, user)))
+                .then(Mono.defer(() -> gpu.delete(id, user))))
                 .subscribe(v -> { }, e -> log.error("pipeline jobId={} terminó con error", id, e));
     }
 

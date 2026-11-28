@@ -28,6 +28,8 @@ services:
         aliases: [supabase-db]
 
   api-gw:
+    ports: !override
+      - "127.0.0.1:${API_GW_HTTP_PORT:-8000}:8000/tcp"   # solo localhost: hacia fuera se accede únicamente a través de nginx
     networks:
       default:
         aliases: [envoy, kong]

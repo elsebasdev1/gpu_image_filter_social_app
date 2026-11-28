@@ -54,7 +54,7 @@ class JobServiceTest {
     }
 
     JobService crear(Duration timeout) {
-        return new JobService(repo, gpu, storage, tx, Datos.JSON, Datos.props(timeout, DataSize.ofMegabytes(16), "http://s", "http://g"));
+        return new JobService(repo, gpu, storage, tx, Datos.JSON, Datos.props(timeout, DataSize.ofMegabytes(16), "http://s", "http://g"), new PipelineTracker());
     }
 
     static JobRow fila(UUID id, String estado) {

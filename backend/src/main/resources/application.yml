@@ -6,14 +6,14 @@ spring:
   application:
     name: upsglam-backend
   lifecycle:
-    timeout-per-shutdown-phase: 20s
+    timeout-per-shutdown-phase: 40s   # cada fase: HTTP (peticiones en curso) y luego PipelineTracker (procesamientos en vuelo)
   r2dbc:
     url: ${DB_URL:r2dbc:postgresql://supabase-db:5432/postgres}
     username: ${DB_USER:postgres}
     password: ${DB_PASSWORD:}
     pool:
       initial-size: 5
-      max-size: ${DB_POOL_MAX:30}
+      max-size: ${DB_POOL_MAX:15}   # por réplica: Postgres admite 100 conexiones en total
       max-idle-time: 30m
   codec:
     max-in-memory-size: 32MB
