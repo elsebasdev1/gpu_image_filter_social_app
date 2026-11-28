@@ -38,6 +38,39 @@ Campos: `image` (archivo JPEG/PNG/BMP), `filter` (código), `params` (JSON opcio
 ### `GET /api/jobs` y `GET /api/me/history`
 Historial del usuario autenticado, del más reciente al más antiguo. Query: `limit` (def. 20, máx. 50), `cursor` (el `nextCursor` anterior). Respuesta: `{items:[JobDto], nextCursor|null}`.
 
+## Publicaciones, feed, "me gusta" y comentarios (estilo Instagram)
+Todas las rutas exigen `Authorization: Bearer`. El usuario sale siempre del JWT. Las páginas usan un **cursor opaco** (`nextCursor`, `null` al final): paginación por clave `(created_at, id)`, sin repetir ni omitir elementos aunque se publique algo mientras se hace scroll. `limit`: por defecto 20, mínimo 1, máximo 50.
+
+`PostDto`: `{id, author:{id,username,displayName,avatarUrl}, imageUrl, width, height, filter, caption, likeCount, commentCount, likedByMe, mine, createdAt}`. `imageUrl` es una URL **pública** del bucket `posts`; `width`/`height` permiten reservar el espacio antes de descargar la foto.
+
+| Método y ruta | Descripción | Respuestas |
+|---|---|---|
+| `GET /api/feed?cursor&limit` | feed **cronológico** global (lo más reciente primero) | 200 `{items:[PostDto], nextCursor}` · 422 `cursor_invalido` |
+| `POST /api/posts` `{jobId, caption?}` | publica el resultado de un procesamiento **propio y terminado** (caption ≤ 500) | 201 `PostDto` + `Location` · 404 `job_no_encontrado` · 409 `job_no_listo` / `ya_publicado` · 422 |
+| `GET /api/posts/{id}` | una publicación | 200 · 404 `post_no_encontrado` |
+| `PATCH /api/posts/{id}` `{caption}` | edita la descripción (solo el autor) | 200 · 403 `prohibido` · 404 |
+| `DELETE /api/posts/{id}` | borra la publicación, su archivo, sus likes y comentarios (solo el autor); el historial de procesamiento se conserva | 204 · 403 · 404 |
+| `PUT /api/posts/{id}/like` | da "me gusta" (idempotente) | 200 `{liked:true, likeCount}` · 404 |
+| `DELETE /api/posts/{id}/like` | quita el "me gusta" (idempotente) | 200 `{liked:false, likeCount}` |
+| `GET /api/posts/{id}/likes?cursor&limit` | quién dio "me gusta" (más reciente primero) | 200 `{items:[{user, likedAt}], nextCursor}` |
+| `GET /api/posts/{id}/comments?cursor&limit` | comentarios en orden cronológico | 200 `{items:[ComentarioDto], nextCursor}` |
+| `POST /api/posts/{id}/comments` `{body}` | comenta (1–500 caracteres, sin espacios sobrantes) | 201 `ComentarioDto` · 422 |
+| `DELETE /api/posts/{id}/comments/{commentId}` | borra un comentario: su autor **o el dueño de la publicación** | 204 · 403 `prohibido` · 404 `comentario_no_encontrado` |
+
+`ComentarioDto`: `{id, postId, author, body, mine, createdAt}`.
+
+### Usuarios y foto de perfil
+| Método y ruta | Descripción |
+|---|---|
+| `GET /api/users?q=&limit=` | búsqueda por prefijo de usuario o nombre visible (1–30 caracteres; máx. 20 resultados; los comodines de LIKE se escapan) |
+| `GET /api/users/{username}` | perfil público `{id, username, displayName, bio, avatarUrl, postCount, isMe, createdAt}` (no distingue mayúsculas) · 404 `usuario_no_encontrado` |
+| `GET /api/users/{username}/posts?cursor&limit` | cuadrícula del perfil (`PostDto`, más reciente primero) |
+| `PUT /api/me/avatar` | multipart `image` (JPEG/PNG ≤ 2 MB; la app la reduce a ~320 px). Reemplaza y borra la anterior · 413 / 415 |
+| `DELETE /api/me/avatar` | quita la foto de perfil |
+
+### Tiempo real
+La app escribe siempre por el backend y **lee en vivo** suscribiéndose a Supabase Realtime (`postgres_changes`, con su JWT; RLS filtra lo que cada usuario puede recibir): `posts` (publicaciones nuevas, ediciones, borrados), `likes` y `comments` (filtro `post_id=eq.<id>`; los DELETE traen `old_record` completo) y `processing_jobs` (estado de sus procesamientos; solo los propios). Esperar el mensaje `system` «Subscribed to PostgreSQL» antes de contar con recibir eventos.
+
 ## Flujo de una solicitud (resumen)
 1. La app envía la imagen **ya redimensionada y comprimida** (ver política más abajo) con su JWT.
 2. El backend valida el JWT, el formato por cabecera y el filtro; inserta el job (`PENDING`) y llama al servicio GPU por `http://gpu-service:8000`.

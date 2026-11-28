@@ -4,7 +4,9 @@ import ec.edu.ups.upsglam.config.AppProperties;
 import ec.edu.ups.upsglam.config.SecurityConfig;
 import ec.edu.ups.upsglam.filters.FilterRepository;
 import ec.edu.ups.upsglam.jobs.JobService;
+import ec.edu.ups.upsglam.profile.AvatarService;
 import ec.edu.ups.upsglam.profile.ProfileRepository;
+import ec.edu.ups.upsglam.social.SocialService;
 import ec.edu.ups.upsglam.supabase.SupabaseAuthClient;
 import ec.edu.ups.upsglam.support.Datos;
 import java.util.UUID;
@@ -37,6 +39,8 @@ abstract class WebSliceTest {
     @MockitoBean SupabaseAuthClient auth;
     @MockitoBean ProfileRepository profiles;
     @MockitoBean FilterRepository filters;
+    @MockitoBean SocialService social;
+    @MockitoBean AvatarService avatars;
 
     String bearer() {
         return "Bearer " + Datos.tokenValido(USER);

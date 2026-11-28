@@ -1,6 +1,8 @@
 package ec.edu.ups.upsglam.profile;
 
 import ec.edu.ups.upsglam.common.ApiException;
+import org.springframework.core.io.buffer.DataBufferUtils;
+import org.springframework.http.codec.multipart.FilePart;
 import ec.edu.ups.upsglam.common.Usuario;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Size;
@@ -16,12 +18,14 @@ import reactor.core.publisher.Mono;
 @RequestMapping("/api/me")
 public class ProfileController {
     private final ProfileRepository repo;
+    private final AvatarService avatars;
 
-    public ProfileController(ProfileRepository repo) {
+    public ProfileController(ProfileRepository repo, AvatarService avatars) {
         this.repo = repo;
+        this.avatars = avatars;
     }
 
-    public record PerfilDto(UUID id, String email, String username, String displayName, String bio, OffsetDateTime createdAt) {}
+    public record PerfilDto(UUID id, String email, String username, String displayName, String bio, String avatarUrl, OffsetDateTime createdAt) {}
 
     public record ActualizarPerfil(@Size(max = 60) String displayName, @Size(max = 200) String bio) {}
 
@@ -37,7 +41,24 @@ public class ProfileController {
         return repo.update(Usuario.id(jwt), r.displayName(), r.bio()).map(p -> dto(p, jwt.getClaimAsString("email")));
     }
 
-    private static PerfilDto dto(ProfileRepository.Perfil p, String email) {
-        return new PerfilDto(p.id(), email, p.username(), p.displayName(), p.bio(), p.createdAt());
+    /** Foto de perfil (multipart `image`, JPEG/PNG ≤ 2 MB). Reemplaza la anterior. */
+    @PutMapping(path = "/avatar", consumes = org.springframework.http.MediaType.MULTIPART_FORM_DATA_VALUE)
+    public Mono<PerfilDto> subirAvatar(@AuthenticationPrincipal Jwt jwt, @RequestPart("image") FilePart image) {
+        return DataBufferUtils.join(image.content(), AvatarService.MAX_BYTES).map(buf -> {
+            byte[] b = new byte[buf.readableByteCount()];
+            buf.read(b);
+            DataBufferUtils.release(buf);
+            return b;
+        }).flatMap(bytes -> avatars.subir(Usuario.id(jwt), bytes)).map(p -> dto(p, jwt.getClaimAsString("email")));
+    }
+
+    @DeleteMapping("/avatar")
+    public Mono<PerfilDto> quitarAvatar(@AuthenticationPrincipal Jwt jwt) {
+        return avatars.quitar(Usuario.id(jwt)).map(p -> dto(p, jwt.getClaimAsString("email")));
+    }
+
+    /** Mis publicaciones (cuadrícula de mi perfil) se consultan con GET /api/users/{mi username}/posts. */
+    private PerfilDto dto(ProfileRepository.Perfil p, String email) {
+        return new PerfilDto(p.id(), email, p.username(), p.displayName(), p.bio(), avatars.url(p.avatarPath()), p.createdAt());
     }
 }
