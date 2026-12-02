@@ -1,0 +1,2 @@
+supabase/volumes/api/envoy/docker-entrypoint.sh text eol=lf
+supabase/volumes/realtime/docker-entrypoint.sh text eol=lf
