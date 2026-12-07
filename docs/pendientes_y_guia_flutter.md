@@ -1,6 +1,6 @@
 # Pendientes del proyecto y guía para la app Flutter
 
-Estado a la fecha de este documento: **el backend, el servicio GPU, la base de datos, el despliegue y las pruebas están completos y verificados; falta la app móvil y los entregables de cierre** (informe, presentación, APK, validación desde el celular).
+Estado actual: **el backend, el servicio GPU, la base de datos, el despliegue, las pruebas y la app Flutter están completos y verificados. Quedan los entregables de cierre: APK final, informe y presentación en PDF, y la demostración desde otro dispositivo en red local.**
 Este archivo es el punto de partida para quien desarrolle la app: qué falta, cómo conectarse al servidor, el contrato de la API y qué verificar.
 
 Documentación relacionada: [README](../README.md) (arquitectura y puesta en marcha) · [docs/api.md](api.md) (contrato REST completo) · [modelo relacional](modelo_relacional.md) · [resultados de carga](pruebas_carga.md) · [servicio GPU](../gpu-service/README.md).
@@ -11,22 +11,22 @@ Documentación relacionada: [README](../README.md) (arquitectura y puesta en mar
 
 | Requisito | Estado | Dónde está la evidencia |
 |---|---|---|
-| 6 filtros/efectos propios en PyCUDA (media, nitidez, laplaciano + Sobel, sepia y efecto **UPS** con logo, duotono y viñeta) | ✅ | `gpu-service/kernels/*.cu`, 96 pruebas en GPU real contra referencia numpy |
+| 6 filtros/efectos propios en PyCUDA (media, nitidez, laplaciano + Sobel, sepia y efecto **UPS** con logo, duotono y viñeta) | ✅ | `gpu-service/kernels/*.cu`, 97 pruebas en GPU real contra referencia numpy |
 | Documentar cada filtro (operación, parámetros, coeficientes, bordes, convolución vs transformación), distribución en bloques/hilos, tipos, memoria y transferencias | ✅ (hay que llevarlo al informe) | [gpu-service/README.md](../gpu-service/README.md), cabeceras de los `.cu` y de `app/gpu/motor.py` |
 | Servicio REST GPU: id por solicitud, estado, métricas (filtro, tamaño, bloque, grid, hilos totales, tiempo con eventos CUDA), validación por contenido, política de concurrencia, diagnóstico sin GPU | ✅ | [gpu-service/README.md](../gpu-service/README.md), `gpu-service/tests/` |
-| Backend WebFlux: Supabase Auth, perfil, publicaciones (CRUD con dueño), feed cronológico, likes y comentarios, historial y métricas, no bloqueo | ✅ | [docs/api.md](api.md), 226 pruebas JUnit (96 % de cobertura), e2e |
-| Modelo relacional con claves y restricciones, RLS, SQL reproducible | ✅ | `supabase/migrations/001…009`, [modelo_relacional.md](modelo_relacional.md), `supabase/tests/smoke.sh` |
+| Backend WebFlux: Supabase Auth, perfil, publicaciones (CRUD con dueño), feed cronológico, likes y comentarios, historial y métricas, no bloqueo | ✅ | [docs/api.md](api.md), 243 pruebas JUnit (96 % de cobertura), e2e |
+| Modelo relacional con claves y restricciones, RLS, SQL reproducible | ✅ | `supabase/migrations/001…010`, [modelo_relacional.md](modelo_relacional.md), `supabase/tests/smoke.sh` |
 | Storage: originales y resultados, URLs públicas/firmadas, permisos coherentes, temporales y fallos | ✅ | migración 006, [docs/api.md](api.md#archivos-temporales-y-resultados-fallidos) |
 | Docker Compose (backend + PyCUDA + nginx), red por nombre de servicio, GPU, `.env.example`, README con versiones | ✅ | `docker-compose.yml`, [README](../README.md) |
-| **App Flutter + APK instalable** | ❌ **pendiente** | — |
-| **Demostración desde un dispositivo distinto al servidor, con la APK** | ❌ pendiente (depende de la app) | guía de la §4 |
-| Pruebas funcionales (6 filtros, uso real de GPU, aislamiento, entradas inválidas, social, historial/métricas, recuperación) | ✅ por API; ❌ **el flujo completo desde la APK** | scripts `scripts/e2e_*.py`, `supabase/tests/smoke.sh` |
+| App Flutter (Android y web) | ✅ hecha; **hay que compilar la APK final** con el código actual (incluye Remix) | `mobile/`, [mobile/README.md](../mobile/README.md) |
+| **Demostración desde un dispositivo distinto al servidor, con la APK** | ⚪ por ensayar en red local (WiFi o punto de acceso del celular) | guía de la §4 y README |
+| Pruebas funcionales (6 filtros, uso real de GPU, aislamiento, entradas inválidas, social, historial/métricas, recuperación) | ✅ por API; ⚪ falta la evidencia del flujo completo desde la APK (capturas o video) | scripts `scripts/e2e_*.py`, `supabase/tests/smoke.sh` |
 | Pruebas de carga, estrés y recuperación con k6, métricas pedidas, análisis y límites | ✅ en local; ⚪ opcional repetir desde el home server | [pruebas_carga.md](pruebas_carga.md), `loadtest/`, [evidencia](evidencia/carga-local/) |
-| **Informe PDF** | ❌ pendiente | §5 |
-| **Presentación (diapositivas) y defensa** | ❌ pendiente | §6 |
+| Informe PDF | ✅ redactado (en revisión); no se versiona | §5 |
+| Presentación (diapositivas) y defensa | ✅ presentación HTML lista (no se versiona); falta el PDF y ensayar la defensa | §6 |
 | Repositorio con todo el código | ✅ listo para subir (local, historial limpio, sin secretos) | §7 |
 
-Importante: **hasta ahora todo se probó con scripts (Python, bash, k6, JUnit), nada con un cliente Android real.** La primera integración real de la app puede destapar detalles (por ejemplo, tráfico HTTP en claro, orientación de fotos, red).
+Nota: la app ya se probó con un teléfono Android real contra este servidor (Android y web sincronizados en vivo). Falta ensayar la demostración completa en red local y dejar la evidencia del flujo cargar → procesar → guardar → publicar desde la APK.
 
 ---
 

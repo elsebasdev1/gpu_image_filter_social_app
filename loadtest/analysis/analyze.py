@@ -223,35 +223,36 @@ def lv(name, key):
     return [(int(r["level"]), r[key]) for r in levels_rows if r["segment"] == name and r["level"].isdigit() and r[key] is not None]
 
 
+NOM = {"load1": "carga 1", "load2": "carga 2", "stress": "estrés", "recovery": "recuperación"}   # nombres en las gráficas
 segs = [n for n in SEG if n != "recovery"]
 plt.figure(figsize=(9, 4.5))
 for n in segs:
     for key, ls in (("e2e_p50_ms", "-"), ("e2e_p95_ms", "--")):
         d = sorted(lv(n, key))
-        if d: plt.plot([x for x, _ in d], [y for _, y in d], ls, marker="o", label=f"{n} {key[4:7]}")
-plt.xlabel("simultaneous users"); plt.ylabel("full processing time (ms)"); plt.yscale("log"); plt.grid(alpha=.3); plt.legend(); plt.title("Full processing time (send -> complete verified result)")
+        if d: plt.plot([x for x, _ in d], [y for _, y in d], ls, marker="o", label=f"{NOM.get(n, n)} {key[4:7]}")
+plt.xlabel("usuarios simultáneos"); plt.ylabel("tiempo del procesamiento completo (ms, escala log)"); plt.yscale("log"); plt.grid(alpha=.3); plt.legend(); plt.title("Tiempo del procesamiento completo (envío → resultado verificado)")
 plt.tight_layout(); plt.savefig(os.path.join(D, "chart_latency.png"), dpi=130); plt.close()
 
 fig, ax = plt.subplots(figsize=(9, 4.5)); ax2 = ax.twinx()
 for n in SEG:
     d = sorted(lv(n, "ok_per_second"))
-    if d: ax.plot([x for x, _ in d], [y for _, y in d], marker="o", label=f"{n} ok/s")
+    if d: ax.plot([x for x, _ in d], [y for _, y in d], marker="o", label=f"{NOM.get(n, n)} proc./s")
     e = sorted(lv(n, "error_pct")); rj = sorted(lv(n, "reject_pct"))
-    if e and n == "stress": ax2.plot([x for x, _ in e], [y for _, y in e], "k:", marker="x", label="errors %")
-    if rj and n == "stress": ax2.plot([x for x, _ in rj], [y for _, y in rj], "r:", marker="s", label="rejections 429 %")
-ax.set_xlabel("simultaneous users"); ax.set_ylabel("successful processings per second"); ax2.set_ylabel("%"); ax.grid(alpha=.3)
-h1, l1 = ax.get_legend_handles_labels(); h2, l2 = ax2.get_legend_handles_labels(); ax.legend(h1 + h2, l1 + l2, loc="best"); plt.title("Throughput, errors and rejections")
+    if e and n == "stress": ax2.plot([x for x, _ in e], [y for _, y in e], "k:", marker="x", label="errores %")
+    if rj and n == "stress": ax2.plot([x for x, _ in rj], [y for _, y in rj], "r:", marker="s", label="rechazos 429 %")
+ax.set_xlabel("usuarios simultáneos"); ax.set_ylabel("procesamientos exitosos por segundo"); ax2.set_ylabel("%"); ax.grid(alpha=.3)
+h1, l1 = ax.get_legend_handles_labels(); h2, l2 = ax2.get_legend_handles_labels(); ax.legend(h1 + h2, l1 + l2, loc="best"); plt.title("Procesamientos por segundo, errores y rechazos")
 plt.tight_layout(); plt.savefig(os.path.join(D, "chart_throughput.png"), dpi=130); plt.close()
 
 keys = [k for k in sorted(decomp, key=lambda k: (k[0], int(k[1]) if k[1].isdigit() else -1)) if k[1].isdigit()]
 if keys:
     plt.figure(figsize=(max(8, len(keys) * .6), 4.8))
-    parts = [("queue_wait", "GPU queue wait"), ("gpu", "GPU (copies + kernels)"), ("encode", "encode result"), ("rest_server", "rest of server (decode, Storage, DB)"), ("client_extra", "client side (polling, download)")]
+    parts = [("queue_wait", "espera en la cola de la GPU"), ("gpu", "GPU (copias + kernels)"), ("encode", "codificar el resultado"), ("rest_server", "resto del servidor (decodificar, Storage, BD)"), ("client_extra", "cliente (sondeo y descarga)")]
     bottom = [0] * len(keys)
     for k, lab in parts:
         vals = [med(decomp[x][k]) or 0 for x in keys]
         plt.bar(range(len(keys)), vals, bottom=bottom, label=lab); bottom = [a + b for a, b in zip(bottom, vals)]
-    plt.xticks(range(len(keys)), [f"{n}\n{l}" for n, l in keys], fontsize=7); plt.ylabel("median time per processing (ms)"); plt.legend(fontsize=7); plt.title("Where the time goes (medians; DB metrics + k6)")
+    plt.xticks(range(len(keys)), [f"{NOM.get(n, n)}\n{l}" for n, l in keys], fontsize=7); plt.ylabel("mediana del tiempo por procesamiento (ms)"); plt.legend(fontsize=7); plt.title("Dónde se va el tiempo (medianas; métricas de la BD + k6)")
     plt.tight_layout(); plt.savefig(os.path.join(D, "chart_decomposition.png"), dpi=130); plt.close()
 
 if "stress" in SEG and cont:
@@ -264,10 +265,10 @@ if "stress" in SEG and cont:
     for c, s in cont.items():
         if "backend" in c:
             for x in s: bs[x[0]] += x[1]
-    if bs: ax[0].plot([k - t0 for k in sorted(bs)], [bs[k] for k in sorted(bs)], label="backend (sum of replicas)")
-    ax[0].set_ylabel("CPU % (100 = 1 core)"); ax[0].legend(fontsize=7, ncol=3); ax[0].grid(alpha=.3)
-    if gpu: ax[1].plot([x[0] - t0 for x in gpu], [x[1] for x in gpu], "g", label="GPU utilisation %")
-    ax[1].set_ylabel("GPU %"); ax[1].set_xlabel("seconds since the start of the stress test"); ax[1].grid(alpha=.3)
+    if bs: ax[0].plot([k - t0 for k in sorted(bs)], [bs[k] for k in sorted(bs)], label="backend (suma de réplicas)")
+    ax[0].set_ylabel("CPU % (100 = 1 núcleo)"); ax[0].legend(fontsize=7, ncol=3); ax[0].grid(alpha=.3)
+    if gpu: ax[1].plot([x[0] - t0 for x in gpu], [x[1] for x in gpu], "g", label="utilización de la GPU %")
+    ax[1].set_ylabel("GPU %"); ax[1].set_xlabel("segundos desde el inicio de la prueba de estrés"); ax[1].grid(alpha=.3)
     reached = {r["level"] for r in levels_rows if r["segment"] == "stress" and not r.get("not_reached")}
     end_s = (max(r["t1"] for r in SEG["stress"][1]) - st["start"]) / 1000
     for t in st["timeline"]:
@@ -275,9 +276,9 @@ if "stress" in SEG and cont:
             for a_ in ax: a_.axvspan(t["from"], min(t["to"], end_s), alpha=.06, color="C0" if int(t["label"]) % 80 else "C1")
             ax[1].text((t["from"] + min(t["to"], end_s)) / 2, 1, t["label"], ha="center", fontsize=7)
     for a_ in ax: a_.axvline(end_s, color="r", ls="--", lw=1)
-    ax[0].text(end_s, ax[0].get_ylim()[1] * .95, " end of the stress test", color="r", fontsize=7, va="top")
+    ax[0].text(end_s, ax[0].get_ylim()[1] * .95, " fin del estrés", color="r", fontsize=7, va="top")
     ax[1].set_xlim(-5, end_s + 20)
-    ax[1].legend(fontsize=7); ax[0].set_title("Resources during the stress test (shaded bands = levels of simultaneous users)")
+    ax[1].legend(fontsize=7); ax[0].set_title("Recursos durante el estrés (bandas = niveles de usuarios simultáneos)")
     plt.tight_layout(); plt.savefig(os.path.join(D, "chart_stress_resources.png"), dpi=130); plt.close()
 
 # ---------------------------------------------------------------------------------------------- 5. report.md

@@ -70,5 +70,5 @@ Una línea JSON por evento en la salida estándar: `queued`, `started`, `finishe
 ## Pruebas
 ```bash
 docker compose build gpu-service
-docker compose run --rm gpu-service pytest -q     # 95 pruebas, usan la GPU real
+docker compose run --rm gpu-service pytest -q     # 97 pruebas, usan la GPU real
 ```
