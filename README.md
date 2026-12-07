@@ -111,3 +111,10 @@ docs/          API, modelo relacional, resultados de carga, pendientes y guía p
 Con el stack levantado, abre **http://localhost:8080/monitor/**: muestra en vivo la utilización y memoria de la GPU,
 temperatura, consumo, la cola de procesamiento y los últimos procesamientos con sus tiempos (kernel, copias, espera).
 Para verla trabajar sin usar la app: `python3 scripts/demo_carga.py --segundos 30 --hilos 6`.
+
+## Remix
+
+Cada publicación tiene un botón **Remix**: el usuario elige un estilo (sin parámetros técnicos), la GPU lo aplica sobre la foto de esa
+publicación y se publica como un remix. La publicación nueva muestra «Remix de @usuario», la original cuenta sus remixes y una pantalla
+muestra la **cadena** (foto original → remix → remix del remix). El autor de la original recibe un aviso en vivo por Realtime.
+Detalles de la API en `docs/api.md` (sección Remix).

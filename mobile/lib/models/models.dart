@@ -436,6 +436,32 @@ class JobDto {
   bool get isFailed => status == 'FAILED' || status == 'REJECTED';
 }
 
+/// Publicación original de la que nace un remix.
+class RemixOrigin {
+  final String postId;
+  final String userId;
+  final String username;
+  final String? displayName;
+
+  const RemixOrigin({
+    required this.postId,
+    required this.userId,
+    required this.username,
+    this.displayName,
+  });
+
+  factory RemixOrigin.fromJson(Map<String, dynamic> json) {
+    return RemixOrigin(
+      postId: json['postId']?.toString() ?? '',
+      userId: json['userId']?.toString() ?? '',
+      username: json['username']?.toString() ?? 'usuario',
+      displayName: json['displayName']?.toString(),
+    );
+  }
+
+  String get title => (displayName != null && displayName!.trim().isNotEmpty) ? displayName! : username;
+}
+
 class PostDto {
   final String id;
   final UserSummary author;
@@ -449,6 +475,8 @@ class PostDto {
   final bool likedByMe;
   final bool mine;
   final DateTime? createdAt;
+  final RemixOrigin? remixOf;
+  final int remixCount;
 
   const PostDto({
     required this.id,
@@ -463,7 +491,11 @@ class PostDto {
     required this.likedByMe,
     required this.mine,
     this.createdAt,
+    this.remixOf,
+    this.remixCount = 0,
   });
+
+  bool get isRemix => remixOf != null;
 
   factory PostDto.fromJson(Map<String, dynamic> json) {
     final authorMap = json['author'] is Map ? Map<String, dynamic>.from(json['author'] as Map) : <String, dynamic>{};
@@ -480,6 +512,8 @@ class PostDto {
       likedByMe: json['likedByMe'] == true,
       mine: json['mine'] == true,
       createdAt: json['createdAt'] != null ? DateTime.tryParse(json['createdAt'].toString()) : null,
+      remixOf: json['remixOf'] is Map ? RemixOrigin.fromJson(Map<String, dynamic>.from(json['remixOf'] as Map)) : null,
+      remixCount: (json['remixCount'] as num?)?.toInt() ?? 0,
     );
   }
 
@@ -488,6 +522,7 @@ class PostDto {
     int? likeCount,
     int? commentCount,
     bool? likedByMe,
+    int? remixCount,
   }) {
     return PostDto(
       id: id,
@@ -502,6 +537,8 @@ class PostDto {
       likedByMe: likedByMe ?? this.likedByMe,
       mine: mine,
       createdAt: createdAt,
+      remixOf: remixOf,
+      remixCount: remixCount ?? this.remixCount,
     );
   }
 

@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:upsglam/main.dart';
 import 'package:upsglam/models/models.dart';
 import 'package:upsglam/screens/auth_screen.dart';
+import 'package:upsglam/screens/remix_screen.dart';
 import 'package:upsglam/services/api_client.dart';
 import 'package:upsglam/services/realtime_service.dart';
 import 'package:upsglam/widgets/before_after_view.dart';
@@ -127,6 +128,64 @@ void main() {
       expect(evt.table, 'likes');
       expect(evt.type, 'DELETE');
       expect(evt.oldRecord['post_id'], 'p1');
+    });
+  });
+
+  group('Remix', () {
+    Map<String, dynamic> post({Map<String, dynamic>? remixOf, int remixCount = 0}) => {
+          'id': 'p1',
+          'author': {'id': 'u1', 'username': 'beto', 'displayName': 'Beto'},
+          'imageUrl': 'http://x/p1.jpg',
+          'width': 400,
+          'height': 300,
+          'filter': 'sobel',
+          'caption': 'mi versión',
+          'likeCount': 0,
+          'commentCount': 0,
+          'likedByMe': false,
+          'mine': false,
+          'remixOf': ?remixOf,
+          'remixCount': remixCount,
+        };
+
+    test('PostDto parses remixOf and remixCount', () {
+      final p = PostDto.fromJson(post(remixOf: {'postId': 'p0', 'userId': 'u0', 'username': 'ana', 'displayName': 'Ana'}, remixCount: 3));
+      expect(p.isRemix, isTrue);
+      expect(p.remixOf!.postId, 'p0');
+      expect(p.remixOf!.userId, 'u0');
+      expect(p.remixOf!.username, 'ana');
+      expect(p.remixOf!.title, 'Ana');
+      expect(p.remixCount, 3);
+    });
+
+    test('a normal post is not a remix and counts zero by default', () {
+      final p = PostDto.fromJson(post());
+      expect(p.isRemix, isFalse);
+      expect(p.remixOf, isNull);
+      expect(p.remixCount, 0);
+      final legacy = Map<String, dynamic>.from(post())..remove('remixCount');
+      expect(PostDto.fromJson(legacy).remixCount, 0);
+    });
+
+    test('copyWith keeps the origin and updates the remix counter', () {
+      final p = PostDto.fromJson(post(remixOf: {'postId': 'p0', 'userId': 'u0', 'username': 'ana'}));
+      final c = p.copyWith(remixCount: 5, likeCount: 2);
+      expect(c.remixOf!.username, 'ana');
+      expect(c.remixCount, 5);
+      expect(c.likeCount, 2);
+      expect(p.copyWith(caption: 'otra').remixCount, 0);
+    });
+
+    test('RemixOrigin falls back to the username when there is no display name', () {
+      expect(RemixOrigin.fromJson({'postId': 'a', 'userId': 'b', 'username': 'ana'}).title, 'ana');
+      expect(RemixOrigin.fromJson({'postId': 'a', 'userId': 'b', 'username': 'ana', 'displayName': '  '}).title, 'ana');
+    });
+
+    test('every server filter has an icon and unknown ones get a default', () {
+      for (final code in ['media', 'nitidez', 'laplaciano', 'sobel', 'sepia', 'ups']) {
+        expect(iconForFilter(code), isNot(Icons.auto_awesome), reason: code);
+      }
+      expect(iconForFilter('desconocido'), Icons.auto_awesome);
     });
   });
 

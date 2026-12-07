@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../models/models.dart';
@@ -6,6 +8,7 @@ import '../services/realtime_service.dart';
 import 'create_screen.dart';
 import 'feed_screen.dart';
 import 'profile_screen.dart';
+import 'post_detail_screen.dart';
 import 'public_profile_screen.dart';
 
 class HomeShell extends StatefulWidget {
@@ -27,12 +30,46 @@ class _HomeShellState extends State<HomeShell> {
   final GlobalKey<FeedScreenState> _feedKey = GlobalKey<FeedScreenState>();
   final GlobalKey<ProfileScreenState> _profileKey = GlobalKey<ProfileScreenState>();
 
+  StreamSubscription<RealtimeEvent>? _remixSub;
   int _index = 0;
 
   @override
   void initState() {
     super.initState();
     _initRealtime();
+    _remixSub = _realtime.events.listen(_onRealtime);
+  }
+
+  /// Avisa en vivo cuando otra persona hace un remix de una foto mía.
+  Future<void> _onRealtime(RealtimeEvent event) async {
+    if (event.table != 'posts' || event.type != 'INSERT') return;
+    final parent = event.record['parent_post_id']?.toString();
+    final id = event.record['id']?.toString();
+    if (parent == null || parent.isEmpty || id == null) return;
+    try {
+      final me = await widget.api.userId;
+      final created = await widget.api.getPost(id);
+      if (!mounted || created.mine || me == null || created.remixOf?.userId != me) return;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(
+          content: Text('@${created.author.username} hizo un remix de tu foto'),
+          action: SnackBarAction(
+            label: 'Ver',
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => PostDetailScreen(
+                  api: widget.api,
+                  realtime: _realtime,
+                  initialPost: created,
+                  onOpenProfile: _openUserProfile,
+                ),
+              ),
+            ),
+          ),
+        ));
+    } catch (_) {}
   }
 
   Future<void> _initRealtime() async {
@@ -58,6 +95,7 @@ class _HomeShellState extends State<HomeShell> {
 
   @override
   void dispose() {
+    _remixSub?.cancel();
     widget.api.onTokenRefreshed = null;
     _realtime.dispose();
     super.dispose();

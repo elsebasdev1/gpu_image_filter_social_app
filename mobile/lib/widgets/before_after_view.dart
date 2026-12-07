@@ -99,6 +99,11 @@ class _BeforeAfterViewState extends State<BeforeAfterView> {
               ButtonSegment(value: CompareMode.result, label: Text('Resultado'), icon: Icon(Icons.auto_awesome)),
             ],
             selected: {_mode},
+            showSelectedIcon: false,   // el icono de selección le quita ancho al texto y lo parte en pantallas angostas
+            style: const ButtonStyle(
+              visualDensity: VisualDensity.compact,
+              padding: WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 8)),
+            ),
             onSelectionChanged: (values) => setState(() => _mode = values.first),
           ),
         ],

@@ -61,6 +61,10 @@ class FeedScreenState extends State<FeedScreen> {
     if (event.table == 'posts') {
       if (event.type == 'INSERT') {
         final id = event.record['id']?.toString();
+        final parent = event.record['parent_post_id']?.toString();
+        if (parent != null && _posts.any((p) => p.id == parent)) {
+          _refreshSinglePost(parent);   // alguien hizo un remix de una foto visible: actualiza su contador
+        }
         if (id != null && !_posts.any((p) => p.id == id)) {
           try {
             final created = await widget.api.getPost(id);
@@ -267,6 +271,7 @@ class FeedScreenState extends State<FeedScreen> {
                                   onPostDeleted: (postId) {
                                     setState(() => _posts.removeWhere((p) => p.id == postId));
                                   },
+                                  onRemixPublished: (_) => reload(silent: true),
                                 );
                               },
                             ),

@@ -196,6 +196,32 @@ class ApiClient {
     return JobDto.fromJson(Map<String, dynamic>.from(data as Map));
   }
 
+  /// Remix: procesa la foto de una publicación existente con el filtro elegido (sin subir archivo).
+  Future<JobDto> remixJob(
+    String sourcePostId,
+    String filter,
+    Map<String, dynamic> params,
+    String idempotencyKey,
+  ) async {
+    final data = await _authed(() async {
+      final token = await accessToken;
+      final multipart = http.MultipartRequest('POST', Uri.parse('$baseUrl/api/jobs'))
+        ..headers['Idempotency-Key'] = idempotencyKey
+        ..fields['filter'] = filter
+        ..fields['params'] = jsonEncode(params)
+        ..fields['sourcePostId'] = sourcePostId;
+      if (token != null && token.isNotEmpty) {
+        multipart.headers['Authorization'] = 'Bearer $token';
+      }
+      final response = await _runHttp(() async {
+        final streamed = await multipart.send().timeout(const Duration(seconds: 30));
+        return http.Response.fromStream(streamed);
+      });
+      return _decode(response);
+    });
+    return JobDto.fromJson(Map<String, dynamic>.from(data as Map));
+  }
+
   Future<JobDto> getJob(String id) async {
     final data = await _authed(() => _send('GET', '/api/jobs/$id'));
     return JobDto.fromJson(Map<String, dynamic>.from(data as Map));
@@ -234,6 +260,21 @@ class ApiClient {
 
   Future<void> deletePost(String id) async {
     await _authed(() => _send('DELETE', '/api/posts/$id'));
+  }
+
+  // --------------------------------------------------------------------------- Remix
+  /// Remixes directos de una publicación (más reciente primero).
+  Future<CursorPage<PostDto>> getRemixes(String postId, {String? cursor, int limit = 20}) async {
+    final query = _cursorQuery(cursor: cursor, limit: limit);
+    final data = await _authed(() => _send('GET', '/api/posts/$postId/remixes$query'));
+    return CursorPage.fromJson(Map<String, dynamic>.from(data as Map), PostDto.fromJson);
+  }
+
+  /// Linaje de una publicación: de la foto original hasta ella, pasando por cada remix.
+  Future<List<PostDto>> getChain(String postId) async {
+    final data = await _authed(() => _send('GET', '/api/posts/$postId/chain'));
+    if (data is! List) return [];
+    return data.whereType<Map>().map((e) => PostDto.fromJson(Map<String, dynamic>.from(e))).toList();
   }
 
   // --------------------------------------------------------------------------- Likes & Comments
