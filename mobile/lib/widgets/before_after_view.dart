@@ -94,9 +94,9 @@ class _BeforeAfterViewState extends State<BeforeAfterView> {
           const SizedBox(height: 10),
           SegmentedButton<CompareMode>(
             segments: const [
-              ButtonSegment(value: CompareMode.original, label: Text('Original'), icon: Icon(Icons.photo_outlined)),
-              ButtonSegment(value: CompareMode.split, label: Text('Comparar'), icon: Icon(Icons.compare)),
-              ButtonSegment(value: CompareMode.result, label: Text('Resultado'), icon: Icon(Icons.auto_awesome)),
+              ButtonSegment(value: CompareMode.original, label: Text('Original')),
+              ButtonSegment(value: CompareMode.split, label: Text('Comparar')),
+              ButtonSegment(value: CompareMode.result, label: Text('Resultado')),
             ],
             selected: {_mode},
             showSelectedIcon: false,   // el icono de selección le quita ancho al texto y lo parte en pantallas angostas
