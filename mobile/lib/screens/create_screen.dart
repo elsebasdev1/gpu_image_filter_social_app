@@ -215,10 +215,9 @@ class _CreateScreenState extends State<CreateScreen> {
       var attempt = 0;
       while (DateTime.now().isBefore(deadline)) {
         final delayMs = attempt < pollSteps.length ? pollSteps[attempt] : pollSteps.last;
-        await Future.any([
-          Future<void>.delayed(Duration(milliseconds: delayMs)),
-          rtCompleter.future,
-        ]);
+        final pause = Future<void>.delayed(Duration(milliseconds: delayMs));
+        // Una vez que Realtime avisó, ya no sirve para acortar la espera: evita un bucle sin pausa.
+        await (rtCompleter.isCompleted ? pause : Future.any([pause, rtCompleter.future]));
         attempt++;
 
         final job = await widget.api.getJob(jobId);

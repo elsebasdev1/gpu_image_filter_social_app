@@ -138,6 +138,8 @@ class ApiClient {
       return _refreshLock!.future;
     }
     final lock = Completer<void>();
+    // Si nadie más espera el refresh, el error no debe quedar como excepción sin manejar.
+    lock.future.ignore();
     _refreshLock = lock;
     try {
       final rt = await refreshToken;
