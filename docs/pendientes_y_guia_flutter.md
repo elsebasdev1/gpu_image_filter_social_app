@@ -67,7 +67,7 @@ La tarea pide «entradas, pasos, resultado esperado, resultado obtenido y eviden
 Requiere Docker, NVIDIA Container Toolkit y GPU NVIDIA (ver el [README](../README.md)). Con el stack ya instalado en la laptop servidor:
 ```bash
 docker compose up -d                       # gpu-service + backend (2 réplicas) + nginx en :8080
-python3 scripts/seed_demo.py               # opcional: 3 usuarios demo, 9 publicaciones, likes y comentarios (demo_ana@demo.local / Demo12345!)
+python3 scripts/seed_feed.py --limpiar        # opcional: 5 usuarios demo y 10 fotos reales con likes y comentarios (demo_ana@demo.local / Demo12345!)
 curl http://localhost:8080/api/config      # comprobación
 ```
 Quien desarrolle la app **no necesita la GPU en su equipo**: solo necesita llegar al servidor (§4).

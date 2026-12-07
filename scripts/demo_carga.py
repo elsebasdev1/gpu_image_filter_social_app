@@ -79,7 +79,7 @@ def main():
     s, b, _ = http("POST", api + "/api/auth/login", {"Content-Type": "application/json"},
                    json.dumps({"email": "demo_ana@demo.local", "password": "Demo12345!"}).encode())
     if s != 200:
-        sys.exit(f"No se pudo iniciar sesión con demo_ana ({s}). ¿Corriste scripts/seed_demo.py?")
+        sys.exit(f"No se pudo iniciar sesión con demo_ana ({s}). ¿Corriste scripts/seed_feed.py?")
     token = json.loads(b)["accessToken"]
     ruta = a.imagen or crear_imagen(3000)
     datos = open(ruta, "rb").read()

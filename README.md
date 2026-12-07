@@ -118,3 +118,11 @@ Cada publicación tiene un botón **Remix**: el usuario elige un estilo (sin par
 publicación y se publica como un remix. La publicación nueva muestra «Remix de @usuario», la original cuenta sus remixes y una pantalla
 muestra la **cadena** (foto original → remix → remix del remix). El autor de la original recibe un aviso en vivo por Realtime.
 Detalles de la API en `docs/api.md` (sección Remix).
+
+## Feed de demostración
+
+`python3 scripts/seed_feed.py --limpiar` deja el sistema con el mismo feed en cualquier equipo: 5 usuarios (`demo_ana`, `demo_beto`, `demo_carla`,
+`demo_diego`, `demo_elena`; contraseña `Demo12345!`) y 10 fotos reales de edificios, personas, animales y paisaje, cada una con el filtro que mejor le queda,
+con likes y comentarios. Las fotos se descargan de Wikimedia Commons (licencias libres, créditos en `docs/creditos_fotos.md`) y se procesan de verdad en la GPU.
+Sin `--limpiar` solo agrega lo que falte. Con `--limpiar` se borran usuarios, publicaciones, historial y archivos (salvo los de las pruebas de carga).
+Después de limpiar, las sesiones abiertas en la app ya no sirven: hay que volver a iniciar sesión.
