@@ -259,4 +259,74 @@ class SocialDbTest {
                 perfiles.fijarAvatar(u, null).then(perfiles.find(u)).flatMap(p2 -> perfiles.findByUsername("NOEXISTE").map(x -> "hay").defaultIfEmpty("nadie").map(n -> List.of(p1.avatarPath(), String.valueOf(p2.avatarPath()), n))))))
                 .assertNext(v -> assertThat(v).containsExactly("u/avatar.png", "null", "nadie")).verifyComplete();
     }
+
+    // ------------------------------------------------------------------------------------------- remix
+    /** Publica un remix: el procesamiento nace con source_post_id y, al publicar, la publicación hereda parent_post_id. */
+    static Mono<UUID> remix(UUID u, UUID padre) {
+        UUID job = UUID.randomUUID(), post = UUID.randomUUID();
+        return jobs.insert(job, u, "sobel", "{}", "o", null).then(jobs.setSourcePost(job, padre)).then(jobs.markDone(job, u + "/" + job + "/r.jpg", null))
+                .then(posts.insertar(post, u, job, "remix", u + "/" + post + ".jpg", 400, 300)).thenReturn(post);
+    }
+
+    @Test
+    void elRemixHeredaElOrigenYSeCuentaEnLaOriginal() {
+        enTx(() -> Mono.zip(usuario("ana@t.local"), usuario("beto@t.local")).flatMap(t -> publicacion(t.getT1(), "ups", "original").flatMap(raiz ->
+                remix(t.getT2(), raiz).flatMap(hijo -> remix(t.getT1(), hijo).flatMap(nieto ->
+                        posts.find(raiz, t.getT2()).zipWith(posts.find(hijo, t.getT2())).zipWith(posts.find(nieto, t.getT2()))
+                                .map(x -> List.of(x.getT1().getT1(), x.getT1().getT2(), x.getT2())))))))
+                .assertNext(f -> {
+                    PostRow raiz = f.get(0), hijo = f.get(1), nieto = f.get(2);
+                    assertThat(raiz.parentId()).isNull();
+                    assertThat(raiz.remixCount()).isEqualTo(1);
+                    assertThat(hijo.parentId()).isEqualTo(raiz.id());
+                    assertThat(hijo.parentUserId()).isEqualTo(raiz.userId());
+                    assertThat(hijo.parentUsername()).isEqualTo(raiz.username());
+                    assertThat(nieto.parentId()).isEqualTo(hijo.id());
+                    assertThat(hijo.remixCount()).isEqualTo(1);
+                    assertThat(nieto.remixCount()).isZero();
+                }).verifyComplete();
+    }
+
+    @Test
+    void laCadenaDevuelveLosAscendientesDeLaRaizALaPublicacionYRemixesPagina() {
+        enTx(() -> Mono.zip(usuario("ana@t.local"), usuario("beto@t.local")).flatMap(t -> publicacion(t.getT1(), "ups", "original").flatMap(raiz ->
+                remix(t.getT2(), raiz).flatMap(hijo -> remix(t.getT1(), hijo).flatMap(nieto -> remix(t.getT2(), raiz).flatMap(hermano ->
+                        posts.cadena(t.getT2(), nieto).map(PostRow::id).collectList().zipWith(posts.cadena(t.getT2(), raiz).map(PostRow::id).collectList())
+                                .zipWith(posts.remixes(t.getT2(), raiz, null, 10).map(PostRow::id).collectList())
+                                .map(x -> List.of(List.of(raiz, hijo, nieto, hermano), x.getT1().getT1(), x.getT1().getT2(), x.getT2()))))))))
+                .assertNext(r -> {
+                    List<UUID> ids = r.get(0);
+                    assertThat(r.get(1)).containsExactly(ids.get(0), ids.get(1), ids.get(2));   // raíz -> remix -> remix del remix
+                    assertThat(r.get(2)).containsExactly(ids.get(0));                            // la raíz no tiene ascendientes
+                    assertThat(r.get(3)).containsExactlyInAnyOrder(ids.get(1), ids.get(3));      // solo los remixes DIRECTOS de la raíz
+                }).verifyComplete();
+    }
+
+    @Test
+    void alBorrarLaOriginalElRemixQuedaComoPublicacionPropia() {
+        enTx(() -> Mono.zip(usuario("ana@t.local"), usuario("beto@t.local")).flatMap(t -> publicacion(t.getT1(), "ups", "original").flatMap(raiz ->
+                remix(t.getT2(), raiz).flatMap(hijo -> posts.borrar(raiz, t.getT1()).then(posts.find(hijo, t.getT2()))))))
+                .assertNext(h -> {
+                    assertThat(h.parentId()).isNull();
+                    assertThat(h.parentUsername()).isNull();
+                }).verifyComplete();
+    }
+
+    @Test
+    void noSePuedeRemixearUnaPublicacionInexistente() {
+        enTx(() -> usuario("ana@t.local").flatMap(u -> {
+            UUID job = UUID.randomUUID();
+            return jobs.insert(job, u, "sobel", "{}", "o", null).then(jobs.setSourcePost(job, UUID.randomUUID()));
+        })).expectError(DataIntegrityViolationException.class).verify();
+    }
+
+    @Test
+    void postImagePathDevuelveLaRutaOVacio() {
+        enTx(() -> usuario("ana@t.local").flatMap(u -> publicacion(u, "ups", "x").flatMap(p -> jobs.postImagePath(p).zipWith(jobs.postImagePath(UUID.randomUUID()).defaultIfEmpty("nada"))
+                .map(x -> List.of(x.getT1(), x.getT2(), u + "/" + p + ".jpg")))))
+                .assertNext(v -> {
+                    assertThat(v.get(0)).isEqualTo(v.get(2));
+                    assertThat(v.get(1)).isEqualTo("nada");
+                }).verifyComplete();
+    }
 }

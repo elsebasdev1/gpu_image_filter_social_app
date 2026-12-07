@@ -20,7 +20,7 @@ class SocialControllerTest extends WebSliceTest {
     static final AutorDto AUTOR = new AutorDto(USER, "ana", "Ana", null);
 
     static PostDto post(UUID id) {
-        return new PostDto(id, AUTOR, "http://pub/p.jpg", 400, 300, "ups", "hola", 2, 1, true, true, T0);
+        return new PostDto(id, AUTOR, "http://pub/p.jpg", 400, 300, "ups", "hola", 2, 1, true, true, T0, null, 0);
     }
 
     WebTestClient.RequestBodySpec con(WebTestClient.RequestBodySpec r) {
@@ -164,5 +164,21 @@ class SocialControllerTest extends WebSliceTest {
                 {"GET", "/api/users/ana/posts"}, {"DELETE", "/api/me/avatar"}})
             web.method(org.springframework.http.HttpMethod.valueOf(r[0])).uri(r[1]).exchange().expectStatus().isUnauthorized();
         verifyNoInteractions(social);
+    }
+
+    // ------------------------------------------------------------------------------------------- remix
+    @Test
+    void remixesYCadenaUsanElUsuarioDelToken() {
+        UUID padre = UUID.randomUUID();
+        var origen = new ec.edu.ups.upsglam.social.SocialDtos.RemixOrigenDto(padre, USER, "ana", "Ana");
+        var remix = new PostDto(POST, AUTOR, "http://pub/r.jpg", 400, 300, "sobel", "mi versión", 0, 0, false, true, T0, origen, 0);
+        when(social.remixes(eq(padre), eq(USER), any(), any())).thenReturn(Mono.just(new PaginaCursor<>(List.of(remix), null)));
+        when(social.cadena(POST, USER)).thenReturn(Mono.just(List.of(post(padre), remix)));
+        enviar("GET", "/api/posts/" + padre + "/remixes?limit=4", null).expectStatus().isOk().expectBody()
+                .jsonPath("$.items[0].remixOf.postId").isEqualTo(padre.toString()).jsonPath("$.items[0].remixOf.username").isEqualTo("ana");
+        verify(social).remixes(padre, USER, null, 4);
+        enviar("GET", "/api/posts/" + POST + "/chain", null).expectStatus().isOk().expectBody()
+                .jsonPath("$.length()").isEqualTo(2).jsonPath("$[0].remixOf").isEmpty().jsonPath("$[1].remixOf.postId").isEqualTo(padre.toString());
+        enviar("GET", "/api/posts/no-es-uuid/chain", null).expectStatus().is4xxClientError();
     }
 }

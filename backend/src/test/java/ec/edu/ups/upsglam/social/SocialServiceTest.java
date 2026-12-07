@@ -53,7 +53,7 @@ class SocialServiceTest {
     }
 
     static PostRow post(UUID id, UUID dueno, long likes, long comentarios, boolean likedByMe) {
-        return new PostRow(id, dueno, "ana", "Ana", "u/avatar.png", "ups", "hola", dueno + "/" + id + ".jpg", 400, 300, T0, likes, comentarios, likedByMe);
+        return new PostRow(id, dueno, "ana", "Ana", "u/avatar.png", "ups", "hola", dueno + "/" + id + ".jpg", 400, 300, T0, likes, comentarios, likedByMe, null, null, null, null, 0);
     }
 
     static ComentarioRow comentario(UUID id, UUID post, UUID autor, UUID duenoPost) {
@@ -394,5 +394,65 @@ class SocialServiceTest {
         verify(profiles, times(2)).buscar("ana", "ana", 20);
         for (String mala : new String[]{null, "", "   ", "x".repeat(31)})
             StepVerifier.create(social.buscar(mala, 5)).expectErrorSatisfies(e -> error(e, 422, "consulta_invalida")).verify();
+    }
+
+    // ------------------------------------------------------------------------------------------- remix
+    static PostRow remix(UUID id, UUID dueno, UUID padre, UUID duenoPadre, long remixes) {
+        return new PostRow(id, dueno, "beto", "Beto", null, "sobel", "mi versión", dueno + "/" + id + ".jpg", 400, 300, T0, 0, 0, false,
+                padre, duenoPadre, "ana", "Ana", remixes);
+    }
+
+    @Test
+    void unRemixExponeSuOriginalYUnaPublicacionNormalNo() {
+        UUID padre = UUID.randomUUID(), hijo = UUID.randomUUID();
+        when(posts.find(hijo, ME)).thenReturn(Mono.just(remix(hijo, ME, padre, OTRO, 0)));
+        when(posts.find(padre, ME)).thenReturn(Mono.just(post(padre, OTRO, 1, 0, false)));
+        StepVerifier.create(social.post(hijo, ME)).assertNext(p -> {
+            assertThat(p.remixOf()).isNotNull();
+            assertThat(p.remixOf().postId()).isEqualTo(padre);
+            assertThat(p.remixOf().userId()).isEqualTo(OTRO);
+            assertThat(p.remixOf().username()).isEqualTo("ana");
+            assertThat(p.remixCount()).isZero();
+        }).verifyComplete();
+        StepVerifier.create(social.post(padre, ME)).assertNext(p -> assertThat(p.remixOf()).isNull()).verifyComplete();
+    }
+
+    @Test
+    void elContadorDeRemixesLlegaEnLaPublicacionOriginal() {
+        UUID padre = UUID.randomUUID();
+        when(posts.find(padre, ME)).thenReturn(Mono.just(new PostRow(padre, OTRO, "ana", "Ana", null, "ups", "x", "p", 1, 1, T0, 0, 0, false, null, null, null, null, 3)));
+        StepVerifier.create(social.post(padre, ME)).assertNext(p -> assertThat(p.remixCount()).isEqualTo(3)).verifyComplete();
+    }
+
+    @Test
+    void remixesPaginaPorCursorYDetectaLaSiguientePagina() {
+        UUID padre = UUID.randomUUID();
+        when(posts.find(padre, ME)).thenReturn(Mono.just(post(padre, OTRO, 0, 0, false)));
+        when(posts.remixes(eq(ME), eq(padre), isNull(), eq(3))).thenReturn(Flux.just(remix(UUID.randomUUID(), ME, padre, OTRO, 0),
+                remix(UUID.randomUUID(), OTRO, padre, OTRO, 0), remix(UUID.randomUUID(), OTRO, padre, OTRO, 0)));
+        StepVerifier.create(social.remixes(padre, ME, null, 2)).assertNext(pg -> {
+            assertThat(pg.items()).hasSize(2);
+            assertThat(pg.nextCursor()).isNotNull();
+            assertThat(pg.items().get(0).mine()).isTrue();
+        }).verifyComplete();
+    }
+
+    @Test
+    void remixesDeUnaPublicacionInexistenteEs404() {
+        when(posts.find(any(), any())).thenReturn(Mono.empty());
+        StepVerifier.create(social.remixes(UUID.randomUUID(), ME, null, null)).expectErrorSatisfies(e -> error(e, 404, "post_no_encontrado")).verify();
+        StepVerifier.create(social.cadena(UUID.randomUUID(), ME)).expectErrorSatisfies(e -> error(e, 404, "post_no_encontrado")).verify();
+    }
+
+    @Test
+    void laCadenaVieneEnOrdenDeLaRaizALaPublicacion() {
+        UUID raiz = UUID.randomUUID(), medio = UUID.randomUUID(), hoja = UUID.randomUUID();
+        when(posts.find(hoja, ME)).thenReturn(Mono.just(remix(hoja, ME, medio, OTRO, 0)));
+        when(posts.cadena(ME, hoja)).thenReturn(Flux.just(post(raiz, OTRO, 0, 0, false), remix(medio, OTRO, raiz, OTRO, 1), remix(hoja, ME, medio, OTRO, 0)));
+        StepVerifier.create(social.cadena(hoja, ME)).assertNext(c -> {
+            assertThat(c).extracting(PostDto -> PostDto.id()).containsExactly(raiz, medio, hoja);
+            assertThat(c.get(0).remixOf()).isNull();
+            assertThat(c.get(2).mine()).isTrue();
+        }).verifyComplete();
     }
 }

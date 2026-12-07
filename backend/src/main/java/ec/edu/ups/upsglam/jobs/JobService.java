@@ -57,6 +57,18 @@ public class JobService {
 
     // ------------------------------------------------------------------------------------------ envío
     public Mono<Enviado> enviar(UUID user, byte[] bytes, String filter, String paramsText, String idemKey) {
+        return enviar(user, bytes, filter, paramsText, idemKey, null);
+    }
+
+    /** Remix: toma la foto de una publicación existente (pública) en lugar de recibir un archivo y la procesa con el filtro elegido. */
+    public Mono<Enviado> enviarDesdePost(UUID user, UUID postId, String filter, String paramsText, String idemKey) {
+        return repo.postImagePath(postId)
+                .switchIfEmpty(Mono.error(ApiException.of(HttpStatus.NOT_FOUND, "post_no_encontrado", "La publicación que quieres remixear no existe.")))
+                .flatMap(path -> storage.download(StorageClient.POSTS, path))
+                .flatMap(bytes -> enviar(user, bytes, filter, paramsText, idemKey, postId));
+    }
+
+    public Mono<Enviado> enviar(UUID user, byte[] bytes, String filter, String paramsText, String idemKey, UUID sourcePostId) {
         if (idemKey != null && (idemKey.length() < 8 || idemKey.length() > 80))
             return Mono.error(ApiException.of(HttpStatus.UNPROCESSABLE_ENTITY, "idempotency_key_invalida", "Idempotency-Key debe tener entre 8 y 80 caracteres."));
         if (bytes.length == 0) return Mono.error(ApiException.of(HttpStatus.BAD_REQUEST, "archivo_invalido", "El archivo está vacío."));
@@ -75,17 +87,18 @@ public class JobService {
         return repo.filterEnabled(filter).flatMap(ok -> ok ? Mono.<Enviado>empty()
                         : Mono.<Enviado>error(ApiException.of(HttpStatus.UNPROCESSABLE_ENTITY, "filtro_desconocido", "Filtro desconocido: " + filter)))
                 .switchIfEmpty(Mono.defer(() -> idemKey == null ? Mono.<Enviado>empty() : repetido(user, idemKey)))
-                .switchIfEmpty(Mono.defer(() -> crear(user, bytes, tipo, filter, paramsJson, idemKey)));
+                .switchIfEmpty(Mono.defer(() -> crear(user, bytes, tipo, filter, paramsJson, idemKey, sourcePostId)));
     }
 
     private Mono<Enviado> repetido(UUID user, String key) {
         return repo.findByIdempotencyKey(user, key).map(r -> new Enviado(dto(r, Map.of(), Map.of()), true));
     }
 
-    private Mono<Enviado> crear(UUID user, byte[] bytes, ImageSniffer.Tipo tipo, String filter, String paramsJson, String idemKey) {
+    private Mono<Enviado> crear(UUID user, byte[] bytes, ImageSniffer.Tipo tipo, String filter, String paramsJson, String idemKey, UUID sourcePostId) {
         UUID id = UUID.randomUUID();
         String original = user + "/" + id + "/original." + tipo.extension();
         return repo.insert(id, user, filter, paramsJson, original, idemKey)
+                .then(Mono.defer(() -> sourcePostId == null ? Mono.<Void>empty() : repo.setSourcePost(id, sourcePostId)))
                 .then(Mono.defer(() -> gpu.submit(id, user, bytes, "original." + tipo.extension(), tipo.mime(), filter, paramsJson)
                         .onErrorResume(ApiException.class, e -> registrarRechazo(id, user, filter, e).then(Mono.error(e)))))
                 .flatMap(g -> {

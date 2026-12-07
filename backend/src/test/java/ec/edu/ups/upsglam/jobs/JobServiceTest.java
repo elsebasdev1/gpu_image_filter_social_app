@@ -361,4 +361,43 @@ class JobServiceTest {
         StepVerifier.create(service.barrerHuerfanos()).expectNext(3L).verifyComplete();
         verify(repo).failStale(Duration.ofSeconds(210));   // 180 s de timeout + 30 s de margen (no mata trabajos en curso de otra réplica)
     }
+
+    // ------------------------------------------------------------------------------------------- remix
+    @Test
+    void remixDeUnaPublicacionInexistenteNoCreaNada() {
+        when(repo.postImagePath(any())).thenReturn(Mono.empty());
+        StepVerifier.create(service.enviarDesdePost(USER, UUID.randomUUID(), "sobel", null, null)).expectErrorSatisfies(e -> {
+            assertThat(((ApiException) e).status().value()).isEqualTo(404);
+            assertThat(((ApiException) e).code()).isEqualTo("post_no_encontrado");
+        }).verify();
+        verify(repo, never()).insert(any(), any(), any(), any(), any(), any());
+        verifyNoInteractions(gpu);
+    }
+
+    @Test
+    void remixDescargaLaFotoDelBucketPublicoYRegistraElOrigen() {
+        UUID post = UUID.randomUUID();
+        when(repo.postImagePath(post)).thenReturn(Mono.just("otro/" + post + ".jpg"));
+        when(storage.download(StorageClient.POSTS, "otro/" + post + ".jpg")).thenReturn(Mono.just(JPEG));
+        when(repo.setSourcePost(any(), any())).thenReturn(Mono.empty());
+        when(gpu.submit(any(), any(), any(), any(), any(), any(), any())).thenReturn(Mono.just(gpuJob("PENDING", "{}", null)));
+        when(gpu.status(any(), any(), any())).thenReturn(Mono.just(gpuJob("DONE", Datos.METRICAS_OK, null)));
+        when(gpu.result(any(), any())).thenReturn(Mono.just(new byte[]{9}));
+
+        StepVerifier.create(service.enviarDesdePost(USER, post, "sobel", null, null)).expectNextCount(1).verifyComplete();
+
+        ArgumentCaptor<UUID> id = ArgumentCaptor.forClass(UUID.class);
+        verify(repo).insert(id.capture(), eq(USER), eq("sobel"), any(), any(), isNull());
+        verify(repo).setSourcePost(id.getValue(), post);
+        verify(gpu).submit(eq(id.getValue()), eq(USER), eq(JPEG), any(), any(), eq("sobel"), any());   // la GPU recibe los bytes de la publicación
+    }
+
+    @Test
+    void unEnvioNormalNoMarcaOrigen() {
+        when(gpu.submit(any(), any(), any(), any(), any(), any(), any())).thenReturn(Mono.just(gpuJob("PENDING", "{}", null)));
+        when(gpu.status(any(), any(), any())).thenReturn(Mono.just(gpuJob("DONE", Datos.METRICAS_OK, null)));
+        when(gpu.result(any(), any())).thenReturn(Mono.just(new byte[]{9}));
+        StepVerifier.create(service.enviar(USER, JPEG, "sobel", null, null)).expectNextCount(1).verifyComplete();
+        verify(repo, never()).setSourcePost(any(), any());
+    }
 }

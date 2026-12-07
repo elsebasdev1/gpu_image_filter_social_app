@@ -76,6 +76,16 @@ public class JobRepository {
         return bind(s, "k", idemKey, String.class).then();
     }
 
+    /** Registra de qué publicación se tomó la imagen (remix). Si la publicación ya no existe, la restricción lo rechaza. */
+    public Mono<Void> setSourcePost(UUID id, UUID postId) {
+        return db.sql("update processing_jobs set source_post_id = :p where id = :id").bind("p", postId).bind("id", id).then();
+    }
+
+    /** Ruta de la foto de una publicación en el bucket `posts` (vacío si no existe). */
+    public Mono<String> postImagePath(UUID postId) {
+        return db.sql("select image_path from posts where id = :id").bind("id", postId).map(r -> r.get("image_path", String.class)).one();
+    }
+
     public Mono<Void> markRunning(UUID id) {
         return db.sql("update processing_jobs set status = 'RUNNING', started_at = coalesce(started_at, now()) where id = :id and status = 'PENDING'")
                 .bind("id", id).then();

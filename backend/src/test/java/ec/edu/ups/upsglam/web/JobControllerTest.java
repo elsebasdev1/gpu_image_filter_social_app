@@ -141,4 +141,37 @@ class JobControllerTest extends WebSliceTest {
         web.get().uri("/api/jobs?limit=muchos").header("Authorization", bearer()).exchange().expectStatus().isEqualTo(422);
         verifyNoInteractions(jobs);
     }
+
+    // ------------------------------------------------------------------------------------------- remix
+    private org.springframework.test.web.reactive.server.WebTestClient.ResponseSpec subirRemix(byte[] bytes, String sourcePostId, String filtro) {
+        MultipartBodyBuilder mb = new MultipartBodyBuilder();
+        if (bytes != null) mb.part("image", new ByteArrayResource(bytes)).filename("foto.jpg").contentType(MediaType.IMAGE_JPEG);
+        if (sourcePostId != null) mb.part("sourcePostId", sourcePostId);
+        mb.part("filter", filtro);
+        return web.post().uri("/api/jobs").header("Authorization", bearer()).contentType(MediaType.MULTIPART_FORM_DATA)
+                .body(BodyInserters.fromMultipartData(mb.build())).exchange();
+    }
+
+    @Test
+    void remixUsaLaFotoDeLaPublicacionEnVezDeUnArchivo() {
+        UUID id = UUID.randomUUID(), post = UUID.randomUUID();
+        when(jobs.enviarDesdePost(eq(USER), eq(post), eq("sobel"), isNull(), isNull())).thenReturn(Mono.just(new Enviado(dto(id, "PENDING"), false)));
+        subirRemix(null, post.toString(), "sobel").expectStatus().isAccepted().expectHeader().valueEquals("Location", "/api/jobs/" + id);
+        verify(jobs).enviarDesdePost(USER, post, "sobel", null, null);
+        verify(jobs, never()).enviar(any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void imagenYPublicacionAlMismoTiempoEsAmbiguoYNingunaDeLasDosFalta() {
+        subirRemix(JPEG, UUID.randomUUID().toString(), "sobel").expectStatus().isEqualTo(422).expectBody().jsonPath("$.error.code").isEqualTo("origen_ambiguo");
+        subirRemix(null, null, "sobel").expectStatus().isEqualTo(422).expectBody().jsonPath("$.error.code").isEqualTo("entrada_invalida");
+        subirRemix(null, "no-es-uuid", "sobel").expectStatus().isEqualTo(422).expectBody().jsonPath("$.error.code").isEqualTo("post_invalido");
+        verifyNoInteractions(jobs);
+    }
+
+    @Test
+    void remixDeUnaPublicacionInexistenteEs404() {
+        when(jobs.enviarDesdePost(any(), any(), any(), any(), any())).thenReturn(Mono.error(ApiException.of(HttpStatus.NOT_FOUND, "post_no_encontrado", "No existe.")));
+        subirRemix(null, UUID.randomUUID().toString(), "sobel").expectStatus().isNotFound().expectBody().jsonPath("$.error.code").isEqualTo("post_no_encontrado");
+    }
 }

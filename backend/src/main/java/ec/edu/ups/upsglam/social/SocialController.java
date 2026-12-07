@@ -50,6 +50,18 @@ public class SocialController {
         return social.borrar(id, Usuario.id(jwt));
     }
 
+    // ---- remix
+    @GetMapping("/api/posts/{id}/remixes")
+    public Mono<PaginaCursor<PostDto>> remixes(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestParam(required = false) String cursor,
+                                               @RequestParam(required = false) Integer limit) {
+        return social.remixes(id, Usuario.id(jwt), cursor, limit);
+    }
+
+    @GetMapping("/api/posts/{id}/chain")
+    public Mono<List<PostDto>> cadena(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) {
+        return social.cadena(id, Usuario.id(jwt));
+    }
+
     // ---- me gusta
     @PutMapping("/api/posts/{id}/like")
     public Mono<LikeDto> like(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) {

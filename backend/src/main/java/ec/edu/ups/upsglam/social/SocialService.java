@@ -56,7 +56,8 @@ public class SocialService {
     PostDto dto(PostRow r, UUID me) {
         return new PostDto(r.id(), autor(r.userId(), r.username(), r.displayName(), r.avatarPath()),
                 storage.publicObjectUrl(StorageClient.POSTS, r.imagePath()), r.width(), r.height(), r.filter(), r.caption(),
-                r.likeCount(), r.commentCount(), r.likedByMe(), r.userId().equals(me), r.createdAt());
+                r.likeCount(), r.commentCount(), r.likedByMe(), r.userId().equals(me), r.createdAt(),
+                r.parentId() == null ? null : new RemixOrigenDto(r.parentId(), r.parentUserId(), r.parentUsername(), r.parentDisplayName()), r.remixCount());
     }
 
     ComentarioDto dto(ComentarioRow r, UUID me) {
@@ -141,6 +142,20 @@ public class SocialService {
                 .switchIfEmpty(Mono.error(ApiException.of(HttpStatus.NOT_FOUND, "usuario_no_encontrado", "No existe ese usuario.")))
                 .flatMap(u -> posts.deUsuario(me, u.id(), c, l + 1).collectList())
                 .map(filas -> pagina(filas, l, r -> dto(r, me), r -> new Cursor(r.createdAt(), r.id())));
+    }
+
+    // ------------------------------------------------------------------------------------------- remix
+    /** Remixes directos de una publicación (las que se hicieron aplicando un filtro sobre su foto). */
+    public Mono<PaginaCursor<PostDto>> remixes(UUID postId, UUID me, String cursor, Integer limite) {
+        int l = limite(limite);
+        Cursor c = Cursor.decodificar(cursor);
+        return existente(postId, me).then(Mono.defer(() -> posts.remixes(me, postId, c, l + 1).collectList()))
+                .map(filas -> pagina(filas, l, r -> dto(r, me), r -> new Cursor(r.createdAt(), r.id())));
+    }
+
+    /** Linaje de una publicación: de la foto original a la propia publicación, pasando por cada remix. */
+    public Mono<List<PostDto>> cadena(UUID postId, UUID me) {
+        return existente(postId, me).then(Mono.defer(() -> posts.cadena(me, postId).collectList())).map(filas -> filas.stream().map(r -> dto(r, me)).toList());
     }
 
     // ------------------------------------------------------------------------------------------- me gusta

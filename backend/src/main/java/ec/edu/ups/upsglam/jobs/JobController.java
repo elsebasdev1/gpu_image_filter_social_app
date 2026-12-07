@@ -1,5 +1,6 @@
 package ec.edu.ups.upsglam.jobs;
 
+import ec.edu.ups.upsglam.common.ApiException;
 import ec.edu.ups.upsglam.common.Usuario;
 import ec.edu.ups.upsglam.config.AppProperties;
 import ec.edu.ups.upsglam.jobs.JobDtos.JobDto;
@@ -33,17 +34,32 @@ public class JobController {
      */
     @PostMapping(path = "/api/jobs", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public Mono<ResponseEntity<JobDto>> crear(@AuthenticationPrincipal Jwt jwt,
-                                              @RequestPart("image") FilePart image,
+                                              @RequestPart(value = "image", required = false) FilePart image,
+                                              @RequestPart(value = "sourcePostId", required = false) String sourcePostId,
                                               @RequestPart("filter") String filter,
                                               @RequestPart(value = "params", required = false) String params,
                                               @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey) {
         UUID user = Usuario.id(jwt);
-        return DataBufferUtils.join(image.content(), (int) maxBytes).map(buf -> {
-            byte[] b = new byte[buf.readableByteCount()];
-            buf.read(b);
-            DataBufferUtils.release(buf);
-            return b;
-        }).flatMap(bytes -> jobs.enviar(user, bytes, filter.trim(), params, idempotencyKey)).map(e -> {
+        boolean remix = sourcePostId != null && !sourcePostId.isBlank();
+        if (image != null && remix)
+            return Mono.error(ApiException.of(HttpStatus.UNPROCESSABLE_ENTITY, "origen_ambiguo", "Envía 'image' o 'sourcePostId', no los dos."));
+        if (image == null && !remix)
+            return Mono.error(ApiException.of(HttpStatus.UNPROCESSABLE_ENTITY, "entrada_invalida", "Falta la imagen ('image') o la publicación a remixear ('sourcePostId')."));
+        final UUID origen;
+        try {
+            origen = remix ? UUID.fromString(sourcePostId.trim()) : null;
+        } catch (IllegalArgumentException e) {
+            return Mono.error(ApiException.of(HttpStatus.UNPROCESSABLE_ENTITY, "post_invalido", "sourcePostId debe ser un UUID."));
+        }
+        Mono<JobService.Enviado> enviado = remix
+                ? jobs.enviarDesdePost(user, origen, filter.trim(), params, idempotencyKey)
+                : DataBufferUtils.join(image.content(), (int) maxBytes).map(buf -> {
+                    byte[] b = new byte[buf.readableByteCount()];
+                    buf.read(b);
+                    DataBufferUtils.release(buf);
+                    return b;
+                }).flatMap(bytes -> jobs.enviar(user, bytes, filter.trim(), params, idempotencyKey));
+        return enviado.map(e -> {
             HttpStatus st = e.repetido() ? HttpStatus.OK : HttpStatus.ACCEPTED;
             return ResponseEntity.status(st).location(URI.create("/api/jobs/" + e.job().id())).body(e.job());
         });

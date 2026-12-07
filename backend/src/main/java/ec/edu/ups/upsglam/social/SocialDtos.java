@@ -13,8 +13,12 @@ public final class SocialDtos {
     /** Datos públicos de un usuario tal como se muestran junto a una publicación o comentario. */
     public record AutorDto(UUID id, String username, String displayName, String avatarUrl) {}
 
+    /** Publicación original de la que nace un remix (null en las publicaciones que no son remix o cuyo original se borró). */
+    public record RemixOrigenDto(UUID postId, UUID userId, String username, String displayName) {}
+
     public record PostDto(UUID id, AutorDto author, String imageUrl, Integer width, Integer height, String filter, String caption,
-                          long likeCount, long commentCount, boolean likedByMe, boolean mine, OffsetDateTime createdAt) {}
+                          long likeCount, long commentCount, boolean likedByMe, boolean mine, OffsetDateTime createdAt,
+                          RemixOrigenDto remixOf, long remixCount) {}
 
     public record ComentarioDto(UUID id, UUID postId, AutorDto author, String body, boolean mine, OffsetDateTime createdAt) {}
 
