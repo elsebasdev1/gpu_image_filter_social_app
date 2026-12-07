@@ -30,6 +30,7 @@ erDiagram
 - FKs compuestas `(job_id, user_id)` en `gpu_metrics` y `posts`: imposible asociar métricas o publicar el job de otro usuario.
 - `processing_jobs`: `UNIQUE(user_id, idempotency_key)` evita envíos duplicados; `DONE` exige `result_path`; `FAILED/REJECTED` exigen `error_message`.
 - `posts`: solo jobs `DONE` (trigger); un job se publica una sola vez.
+- Remix (migración 010): `processing_jobs.source_post_id` y `posts.parent_post_id` apuntan a `posts(id)` con `on delete set null` (si se borra la original, el remix sobrevive como publicación propia). `parent_post_id` se copia del procesamiento al publicar; una restricción impide que una publicación sea su propio origen.
 - `likes`: PK `(post_id, user_id)`; `comments.body` 1..500 caracteres tras `btrim`.
 
 ## Permisos (RLS) y Storage

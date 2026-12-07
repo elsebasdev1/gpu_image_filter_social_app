@@ -226,5 +226,75 @@ for m, p in (("GET", "/api/feed"), ("POST", "/api/posts"), ("GET", f"/api/posts/
     chk(http(m, p)[0] == 401, f"{m} {p.split('?')[0]} sin token -> 401")
 chk(http("GET", "/api/feed", "token.falso.xx")[0] == 401, "token falso -> 401")
 r = http("GET", "/api/posts/no-es-uuid", A["tok"]); chk(r[0] == 422, "id con formato inválido -> 422")
+print("--- 9. remix (aplicar un filtro sobre la foto de otra publicación)")
+
+
+def remixear(u, post_id, filtro="sobel", extra=None):
+    c, ct = multipart({"filter": filtro, "sourcePostId": post_id, **(extra or {})})
+    r = http("POST", "/api/jobs", u["tok"], c, ct, raw=True)
+    if r[0] != 202: return r, None
+    for _ in range(200):
+        d = http("GET", "/api/jobs/" + r[1]["id"], u["tok"])[1]
+        if d["status"] in ("DONE", "FAILED", "REJECTED"): return r, d
+        time.sleep(0.05)
+
+
+def publicar_remix(u, post_id, caption="", filtro="sobel"):
+    r, j = remixear(u, post_id, filtro)
+    assert r[0] == 202 and j["status"] == "DONE", (r, j)
+    p = http("POST", "/api/posts", u["tok"], {"jobId": j["id"], "caption": caption})
+    assert p[0] == 201, p
+    return p[1], j
+
+
+raiz, _ = publicar(A, "foto original", filtro="ups")
+chk(raiz["remixOf"] is None and raiz["remixCount"] == 0, "una publicación normal no es remix y empieza con 0 remixes", raiz)
+r, jr = remixear(B, raiz["id"], "sobel")
+chk(r[0] == 202 and jr["status"] == "DONE" and jr["resultUrl"], "POST /api/jobs con sourcePostId (sin subir archivo) -> 202 y termina DONE", r)
+chk((jr["metrics"]["width"], jr["metrics"]["height"]) == (400, 300), "el remix procesa la foto de la publicación (mismas dimensiones 400x300)")
+hijo = http("POST", "/api/posts", B["tok"], {"jobId": jr["id"], "caption": "mi versión"})[1]
+chk(hijo["remixOf"] and hijo["remixOf"]["postId"] == raiz["id"] and hijo["remixOf"]["username"] == A["username"] and hijo["remixOf"]["userId"] == A["id"],
+    "el remix publicado dice de quién viene (remixOf: post, usuario y username del original)", hijo)
+chk(hijo["filter"] == "sobel" and hijo["author"]["username"] == B["username"], "el remix tiene su propio filtro y su propio autor")
+chk(http("GET", "/api/posts/" + raiz["id"], C["tok"])[1]["remixCount"] == 1, "la publicación original cuenta 1 remix")
+nieto, _ = publicar_remix(C, hijo["id"], "remix del remix", "sepia")
+cadena = http("GET", f"/api/posts/{nieto['id']}/chain", C["tok"])
+chk(cadena[0] == 200 and [p["id"] for p in cadena[1]] == [raiz["id"], hijo["id"], nieto["id"]], "GET /chain devuelve raíz -> remix -> remix del remix en orden", cadena[1])
+chk(cadena[1][0]["remixOf"] is None and cadena[1][2]["mine"] is True, "la raíz no tiene origen y 'mine' se calcula para quien consulta")
+rm = http("GET", f"/api/posts/{raiz['id']}/remixes", C["tok"])
+chk(rm[0] == 200 and [p["id"] for p in rm[1]["items"]] == [hijo["id"]], "GET /remixes lista solo los remixes DIRECTOS de la original", rm[1])
+extra = [publicar_remix(C, raiz["id"], f"otro {i}", "media")[0]["id"] for i in range(2)]
+pg1 = http("GET", f"/api/posts/{raiz['id']}/remixes?limit=2", A["tok"])
+pg2 = http("GET", f"/api/posts/{raiz['id']}/remixes?limit=2&cursor={pg1[1]['nextCursor']}", A["tok"]) if pg1[1]["nextCursor"] else (0, {"items": []})
+vistos = [p["id"] for p in pg1[1]["items"] + pg2[1]["items"]]
+chk(len(vistos) == 3 and len(set(vistos)) == 3 and set(vistos) == {hijo["id"], *extra}, "los remixes paginan por cursor sin repetir ni omitir", vistos)
+feed_ids = {p["id"]: p for p in http("GET", "/api/feed?limit=50", A["tok"])[1]["items"]}
+chk(feed_ids.get(hijo["id"], {}).get("remixOf", {}).get("postId") == raiz["id"] and feed_ids.get(raiz["id"], {}).get("remixCount") == 3, "el feed ya trae remixOf y remixCount")
+imgs = http("GET", raiz["imageUrl"])[1], http("GET", hijo["imageUrl"])[1]
+chk(imgs[0] != imgs[1] and len(imgs[1]) > 1000, "la imagen del remix es distinta a la original (el filtro se aplicó)")
+r = http("GET", f"/api/posts/{uuid.uuid4()}/remixes", A["tok"]); chk(r[0] == 404, "remixes de una publicación inexistente -> 404")
+r = http("GET", f"/api/posts/{uuid.uuid4()}/chain", A["tok"]); chk(r[0] == 404, "chain de una publicación inexistente -> 404")
+r, _ = remixear(B, str(uuid.uuid4())); chk(r[0] == 404 and code(r) == "post_no_encontrado", "remixear una publicación inexistente -> 404 post_no_encontrado", r)
+r, _ = remixear(B, "no-es-uuid"); chk(r[0] == 422 and code(r) == "post_invalido", "sourcePostId inválido -> 422 post_invalido", r)
+c, ct = multipart({"filter": "sobel", "sourcePostId": raiz["id"]}, ("f.jpg", imagen(), "image/jpeg")); r = http("POST", "/api/jobs", B["tok"], c, ct, raw=True)
+chk(r[0] == 422 and code(r) == "origen_ambiguo", "imagen Y sourcePostId a la vez -> 422 origen_ambiguo", r)
+c, ct = multipart({"filter": "sobel"}); r = http("POST", "/api/jobs", B["tok"], c, ct, raw=True)
+chk(r[0] == 422, "sin imagen ni sourcePostId -> 422", r)
+r, _ = remixear(B, raiz["id"], "no_existe"); chk(r[0] == 422 and code(r) == "filtro_desconocido", "remix con filtro desconocido -> 422", r)
+jn = procesar(B)
+falso = http("POST", "/api/posts", B["tok"], {"jobId": jn["id"], "caption": "x", "parentPostId": raiz["id"]})
+chk(falso[0] == 201 and falso[1]["remixOf"] is None, "el cliente no puede falsificar el origen: parentPostId en el cuerpo se ignora", falso[1])
+rid = str(uuid.uuid4()); k = f"remix-{rid[:12]}"
+c, ct = multipart({"filter": "sobel", "sourcePostId": raiz["id"]})
+h = {"Authorization": "Bearer " + A["tok"], "Content-Type": ct, "Idempotency-Key": k}
+r1 = urllib.request.urlopen(urllib.request.Request(API + "/api/jobs", data=c, method="POST", headers=h), timeout=60)
+try: r2 = urllib.request.urlopen(urllib.request.Request(API + "/api/jobs", data=c, method="POST", headers=h), timeout=60).status
+except urllib.error.HTTPError as e: r2 = e.code
+chk(r1.status == 202 and r2 == 200, f"Idempotency-Key también protege los remixes (reenvío -> 200, no se procesa de nuevo): {r1.status}/{r2}")
+http("DELETE", f"/api/posts/{raiz['id']}", A["tok"])
+hijo2 = http("GET", "/api/posts/" + hijo["id"], B["tok"])
+chk(hijo2[0] == 200 and hijo2[1]["remixOf"] is None, "si se borra la original, el remix sigue existiendo como publicación propia (remixOf null)", hijo2[1])
+chk(http("GET", f"/api/posts/{nieto['id']}/chain", C["tok"])[1][0]["id"] == hijo["id"], "la cadena del nieto ahora empieza en el remix superviviente")
+
 print(f"== fallos: {FAILS}")
 sys.exit(1 if FAILS else 0)
