@@ -36,3 +36,8 @@ loadtest/data/
 !mobile/**/*.webp
 !mobile/**/*.svg
 !mobile/**/*.gif
+
+# Informe y presentación (entregables fuera del repositorio)
+docs/Informe_*
+docs/*.pdf
+docs/presentacion/
