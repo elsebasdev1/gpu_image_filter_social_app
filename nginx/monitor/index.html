@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Monitor GPU</title>
+<style>
+  :root {
+    --bg: #f4f6f9; --panel: #ffffff; --line: #dfe4ea; --text: #1b2430; --muted: #5d6b7c;
+    --accent: #1261a0; --accent-2: #d99a00; --ok: #1e7a46; --bad: #b3261e; --grid: #e8ecf1;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0f141a; --panel: #171e27; --line: #2a3441; --text: #e6ebf1; --muted: #92a0b1;
+      --accent: #5aa7e6; --accent-2: #f0b63a; --ok: #4cc382; --bad: #f2776f; --grid: #232c37;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 20px 16px 40px; }
+  header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px 24px;
+           margin-bottom: 18px; }
+  h1 { margin: 0; font-size: 20px; font-weight: 650; }
+  .device { color: var(--muted); font-size: 14px; }
+  .status { font-size: 13px; color: var(--muted); }
+  .status b { color: var(--ok); font-weight: 600; }
+  .status.off b { color: var(--bad); }
+  .grid { display: grid; gap: 12px; }
+  .g4 { grid-template-columns: repeat(4, 1fr); }
+  .g2 { grid-template-columns: 2fr 1fr; margin-top: 12px; }
+  @media (max-width: 900px) { .g4 { grid-template-columns: repeat(2, 1fr); } .g2 { grid-template-columns: 1fr; } }
+  @media (max-width: 480px) { .g4 { grid-template-columns: 1fr; } }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; min-width: 0; }
+  .label { font-size: 12.5px; color: var(--muted); letter-spacing: .02em; }
+  .value { font-size: 30px; font-weight: 650; font-variant-numeric: tabular-nums; margin-top: 2px; }
+  .value small { font-size: 15px; font-weight: 500; color: var(--muted); margin-left: 3px; }
+  .sub { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .bar { height: 6px; background: var(--grid); border-radius: 3px; margin-top: 10px; overflow: hidden; }
+  .bar > i { display: block; height: 100%; width: 0; background: var(--accent); border-radius: 3px; transition: width .4s; }
+  h2 { margin: 0 0 10px; font-size: 14px; font-weight: 650; }
+  .legend { display: flex; gap: 16px; font-size: 12.5px; color: var(--muted); margin-bottom: 6px; }
+  .legend span::before { content: ""; display: inline-block; width: 18px; height: 3px; margin-right: 6px;
+                         vertical-align: middle; border-radius: 2px; background: var(--c); }
+  svg.chart { width: 100%; height: 190px; display: block; }
+  .kv { display: grid; grid-template-columns: 1fr auto; gap: 7px 12px; font-variant-numeric: tabular-nums; }
+  .kv dt { color: var(--muted); } .kv dd { margin: 0; text-align: right; font-weight: 600; }
+  .slots { display: flex; gap: 4px; margin: 10px 0 4px; }
+  .slots i { flex: 1; height: 14px; border-radius: 3px; background: var(--grid); }
+  .slots i.on { background: var(--accent-2); }
+  .tablewrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: 13.5px; }
+  th, td { text-align: right; padding: 7px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  th:first-child, td:first-child, th:nth-child(2), td:nth-child(2) { text-align: left; }
+  th { font-weight: 600; color: var(--muted); font-size: 12.5px; }
+  tr:last-child td { border-bottom: 0; }
+  .fail { color: var(--bad); font-weight: 600; }
+  .note { margin-top: 14px; font-size: 12.5px; color: var(--muted); }
+  .empty { color: var(--muted); padding: 14px 0; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>Monitor GPU</h1>
+      <div class="device" id="device">Conectando…</div>
+    </div>
+    <div class="status" id="status">Última lectura: —</div>
+  </header>
+
+  <section class="grid g4">
+    <div class="card">
+      <div class="label">Utilización de la GPU</div>
+      <div class="value" id="util">—<small>%</small></div>
+      <div class="bar"><i id="utilBar"></i></div>
+    </div>
+    <div class="card">
+      <div class="label">Memoria de video</div>
+      <div class="value" id="mem">—<small>MB</small></div>
+      <div class="sub" id="memSub">de — MB</div>
+      <div class="bar"><i id="memBar"></i></div>
+    </div>
+    <div class="card">
+      <div class="label">Temperatura</div>
+      <div class="value" id="temp">—<small>°C</small></div>
+      <div class="sub" id="clock">Reloj —</div>
+    </div>
+    <div class="card">
+      <div class="label">Consumo</div>
+      <div class="value" id="power">—<small>W</small></div>
+      <div class="sub" id="powerSub">límite — W</div>
+    </div>
+  </section>
+
+  <section class="grid g2">
+    <div class="card">
+      <h2>Últimos 2 minutos</h2>
+      <div class="legend"><span style="--c: var(--accent)">Utilización (%)</span><span style="--c: var(--accent-2)">Memoria usada (%)</span></div>
+      <svg class="chart" id="chart" viewBox="0 0 600 190" preserveAspectRatio="none"></svg>
+    </div>
+    <div class="card">
+      <h2>Cola de procesamiento</h2>
+      <div class="sub" id="queueText">—</div>
+      <div class="slots" id="slots"></div>
+      <dl class="kv" style="margin-top: 14px">
+        <dt>En ejecución</dt><dd id="running">—</dd>
+        <dt>Procesadas</dt><dd id="processed">—</dd>
+        <dt>Rechazadas (cola llena)</dt><dd id="rejected">—</dd>
+        <dt>Fallidas</dt><dd id="failed">—</dd>
+        <dt>Ritmo (último minuto)</dt><dd id="rate">—</dd>
+      </dl>
+    </div>
+  </section>
+
+  <section class="card" style="margin-top: 12px">
+    <h2>Últimos procesamientos</h2>
+    <div class="tablewrap">
+      <table>
+        <thead>
+          <tr><th>Hora</th><th>Filtro</th><th>Imagen</th><th>Kernel</th><th>Host→GPU</th><th>GPU→Host</th><th>Espera</th><th>Total</th></tr>
+        </thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+    <div class="empty" id="empty">Aún no hay procesamientos. Sube una foto desde la app para verlos aquí.</div>
+  </section>
+
+  <p class="note">
+    Utilización y memoria vienen de <code>nvidia-smi</code> y se leen cada segundo. La GPU atiende una solicitud a la vez:
+    las demás esperan en la cola y, si se llena, se rechazan. Los tiempos están en milisegundos: Kernel es el cálculo en la GPU,
+    Host→GPU y GPU→Host son las copias de memoria, Espera es el tiempo en cola y Total incluye también decodificar y codificar la imagen.
+  </p>
+</div>
+
+<script>
+const N = 120;                       // muestras guardadas (≈ 2 min a 1 lectura por segundo)
+const util = [], mem = [], stamps = [];
+let lastProcessed = null;
+const $ = id => document.getElementById(id);
+const fmt = (v, d = 1) => v == null ? "—" : Number(v).toFixed(d);
+const ms = v => v == null ? "—" : (v >= 100 ? Math.round(v) : v.toFixed(1)) + " ms";
+
+function path(data, w, h) {
+  if (!data.length) return "";
+  const step = w / (N - 1), off = (N - data.length) * step;
+  return data.map((v, i) => (i ? "L" : "M") + (off + i * step).toFixed(1) + " " + (h - (Math.min(v, 100) / 100) * h).toFixed(1)).join(" ");
+}
+function draw() {
+  const w = 600, h = 190, s = [];
+  for (const g of [0, 25, 50, 75, 100]) {
+    const y = h - g / 100 * h;
+    s.push(`<line x1="0" x2="${w}" y1="${y}" y2="${y}" stroke="var(--grid)" stroke-width="1" vector-effect="non-scaling-stroke"/>`);
+  }
+  s.push(`<path d="${path(mem, w, h)}" fill="none" stroke="var(--accent-2)" stroke-width="2" vector-effect="non-scaling-stroke"/>`);
+  s.push(`<path d="${path(util, w, h)}" fill="none" stroke="var(--accent)" stroke-width="2.2" vector-effect="non-scaling-stroke"/>`);
+  $("chart").innerHTML = s.join("");
+}
+function render(d) {
+  const live = d.live;
+  $("device").textContent = (d.gpu || "GPU no disponible") + (d.available ? "" : " · sin conexión con el servicio GPU");
+  $("status").className = "status";
+  $("status").innerHTML = "<b>En línea</b> · última lectura " + new Date().toLocaleTimeString("es-EC");
+  if (live) {
+    $("util").innerHTML = fmt(live.gpu_util_pct, 0) + "<small>%</small>";
+    $("utilBar").style.width = (live.gpu_util_pct || 0) + "%";
+    const pm = live.mem_total_mb ? live.mem_used_mb / live.mem_total_mb * 100 : 0;
+    $("mem").innerHTML = fmt(live.mem_used_mb, 0) + "<small>MB</small>";
+    $("memSub").textContent = "de " + fmt(live.mem_total_mb, 0) + " MB (" + fmt(pm, 0) + " %)";
+    $("memBar").style.width = pm + "%";
+    $("temp").innerHTML = fmt(live.temp_c, 0) + "<small>°C</small>";
+    $("clock").textContent = "Reloj " + fmt(live.clock_mhz, 0) + " de " + fmt(live.clock_max_mhz, 0) + " MHz";
+    $("power").innerHTML = fmt(live.power_w, 0) + "<small>W</small>";
+    $("powerSub").textContent = live.power_limit_w == null ? "consumo actual de la tarjeta" : "límite " + fmt(live.power_limit_w, 0) + " W";
+    util.push(live.gpu_util_pct || 0); mem.push(pm);
+    if (util.length > N) { util.shift(); mem.shift(); }
+    draw();
+  }
+  const q = d.queue;
+  $("queueText").textContent = q.waiting + " en espera de " + q.capacity + " plazas";
+  $("slots").innerHTML = Array.from({ length: q.capacity }, (_, i) => `<i class="${i < q.waiting ? "on" : ""}"></i>`).join("");
+  $("running").textContent = q.running;
+  $("processed").textContent = d.counters.processed;
+  $("rejected").textContent = d.counters.rejected;
+  $("failed").textContent = d.counters.failed;
+  stamps.push([Date.now(), d.counters.processed]);
+  while (stamps.length && Date.now() - stamps[0][0] > 60000) stamps.shift();
+  const first = stamps[0], lastS = stamps[stamps.length - 1];
+  const secs = (lastS[0] - first[0]) / 1000;
+  $("rate").textContent = secs >= 3 ? ((lastS[1] - first[1]) / secs * 60).toFixed(0) + " por minuto" : "—";
+
+  const rows = d.recent.map(r => {
+    const t = r.finished_at ? new Date(r.finished_at).toLocaleTimeString("es-EC") : "—";
+    const bad = r.status !== "DONE";
+    return `<tr><td>${t}</td><td>${r.filter}${bad ? ' <span class="fail">falló</span>' : ""}</td><td>${r.width}×${r.height}</td>` +
+           `<td>${ms(r.kernel_ms)}</td><td>${ms(r.h2d_ms)}</td><td>${ms(r.d2h_ms)}</td><td>${ms(r.queue_wait_ms)}</td><td>${ms(r.service_ms)}</td></tr>`;
+  });
+  $("rows").innerHTML = rows.join("");
+  $("empty").style.display = rows.length ? "none" : "block";
+}
+async function tick() {
+  try {
+    const r = await fetch("/monitor/estado", { cache: "no-store" });
+    if (!r.ok) throw new Error(r.status);
+    render(await r.json());
+  } catch (e) {
+    $("status").className = "status off";
+    $("status").innerHTML = "<b>Sin conexión</b> con el servicio, reintentando…";
+  }
+}
+tick(); setInterval(tick, 1000);
+</script>
+</body>
+</html>

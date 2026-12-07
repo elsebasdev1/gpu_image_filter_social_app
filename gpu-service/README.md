@@ -28,6 +28,7 @@ Todas las llamadas llevan `X-User-Id: <uuid>` (lo pone el backend tras validar e
 | `GET /jobs/{id}/result` | imagen resultante (409 si no está `DONE`) |
 | `DELETE /jobs/{id}` | libera los temporales (204) |
 | `GET /health` | 200 con GPU, 503 sin GPU; cola, contadores y límites |
+| `GET /monitor/estado` | Uso real de la GPU (`nvidia-smi`), cola, contadores y últimos procesamientos, sin datos de usuarios. Lo consume la página `/monitor` |
 | `GET /filters` | catálogo |
 
 Estados: `PENDING → RUNNING → DONE | FAILED`. Respuesta de un trabajo: `job_id, user_id, status, filter, params, width, height, created_at, started_at, finished_at, metrics, error, result_url`.

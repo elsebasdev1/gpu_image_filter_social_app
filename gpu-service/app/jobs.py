@@ -106,6 +106,16 @@ class Almacen:
         with self._lock:
             return len(self._d)
 
+    def resumen(self, limite: int = 12) -> tuple[dict, list[Job]]:
+        """Conteo por estado y los últimos `limite` trabajos terminados (el más reciente primero)."""
+        with self._lock:
+            cuentas = {PENDING: 0, RUNNING: 0, DONE: 0, FAILED: 0}
+            for j in self._d.values():
+                cuentas[j.estado] = cuentas.get(j.estado, 0) + 1
+            recientes = sorted((j for j in self._d.values() if j.terminado()),
+                               key=lambda j: j.t_fin or 0, reverse=True)[:limite]
+            return cuentas, recientes
+
     def _borrar_locked(self, job_id: str) -> None:
         self._d.pop(job_id, None)
         shutil.rmtree(config.DIRECTORIO_RESULTADOS / job_id, ignore_errors=True)

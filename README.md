@@ -105,3 +105,9 @@ loadtest/      plan k6 (escenarios, ejecución, monitoreo, análisis y sondas)
 scripts/       pruebas de extremo a extremo y utilidades
 docs/          API, modelo relacional, resultados de carga, pendientes y guía para Flutter
 ```
+
+## Monitor de la GPU (para demostraciones)
+
+Con el stack levantado, abre **http://localhost:8080/monitor/**: muestra en vivo la utilización y memoria de la GPU,
+temperatura, consumo, la cola de procesamiento y los últimos procesamientos con sus tiempos (kernel, copias, espera).
+Para verla trabajar sin usar la app: `python3 scripts/demo_carga.py --segundos 30 --hilos 6`.

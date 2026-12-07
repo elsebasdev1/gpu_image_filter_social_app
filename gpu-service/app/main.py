@@ -11,6 +11,7 @@ from __future__ import annotations
 import asyncio
 import json
 import uuid
+from collections import deque
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
 from time import monotonic, perf_counter
@@ -18,7 +19,7 @@ from time import monotonic, perf_counter
 from fastapi import FastAPI, File, Form, Header, Query, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, Response
 
-from . import config, registro
+from . import config, monitor, registro
 from .errores import ErrorServicio
 from .gpu import filtros as catalogo
 from .gpu.motor import ErrorGPU, MotorGPU
@@ -61,6 +62,7 @@ def create_app(motor: MotorGPU | None = None, tam_cola: int | None = None,
     trabajador = TrabajadorGPU(motor or MotorGPU(config.GPU_ORDINAL),
                                tam_cola if tam_cola is not None else config.TAMANO_COLA,
                                tiempo_max_cola_s if tiempo_max_cola_s is not None else config.TIEMPO_MAX_COLA_S)
+    historial: deque = deque(maxlen=15)   # últimos terminados, para /monitor (el backend borra los trabajos al recogerlos)
     pool_codificacion = ThreadPoolExecutor(max_workers=config.MAX_CODIFICACIONES, thread_name_prefix="codificacion")
 
     @asynccontextmanager
@@ -98,6 +100,21 @@ def create_app(motor: MotorGPU | None = None, tam_cola: int | None = None,
                        "max_side": config.MAX_LADO, "threads_allowed": list(config.HILOS_PERMITIDOS)},
         }
         return JSONResponse(cuerpo, 200 if trabajador.disponible else 503)
+
+    @app.get("/monitor/estado")
+    async def monitor_estado():
+        """Instantánea para la página /monitor (la publica nginx, solo lectura y sin datos de usuarios)."""
+        cuentas, _ = app.state.almacen.resumen(0)
+        return {
+            "gpu": trabajador.info.get("nombre") if trabajador.info else None,
+            "available": trabajador.disponible,
+            "live": await asyncio.to_thread(monitor.muestra_gpu),
+            "queue": {"waiting": trabajador.en_cola, "capacity": trabajador.tam_cola,
+                      "running": cuentas[RUNNING]},
+            "counters": {"processed": trabajador.procesadas, "failed": trabajador.fallidas,
+                         "rejected": trabajador.rechazadas},
+            "recent": list(historial)[::-1],
+        }
 
     @app.get("/filters")
     async def listar_filtros():
@@ -212,6 +229,12 @@ def create_app(motor: MotorGPU | None = None, tam_cola: int | None = None,
             job.rgb = None   # libera la imagen original en memoria, haya éxito o fallo
             job.fin, job.t_fin = ahora_iso(), monotonic()
             job.avisar_fin()
+            m = job.metricas or {}
+            historial.append({
+                "finished_at": job.fin, "filter": job.filtro, "status": job.estado, "width": job.ancho,
+                "height": job.alto, "kernel_ms": m.get("kernel_ms"), "h2d_ms": m.get("h2d_ms"),
+                "d2h_ms": m.get("d2h_ms"), "queue_wait_ms": m.get("queue_wait_ms"),
+                "threads": m.get("total_threads"), "service_ms": round((job.t_fin - job.t_creado) * 1000.0, 1)})
         registro.evento("finished" if job.estado == DONE else "failed", job_id=job.id, user_id=job.user_id,
                         filter=job.filtro, status=job.estado, error=job.error, metrics=job.metricas,
                         service_ms=round((job.t_fin - job.t_creado) * 1000.0, 3))

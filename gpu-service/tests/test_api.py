@@ -57,6 +57,21 @@ def test_health_y_catalogo(servicio):
     assert {f["code"] for f in c.get("/filters").json()} == set(FILTROS)
 
 
+def test_monitor_estado_sin_datos_de_usuario(servicio):
+    c = servicio()
+    vacio = c.get("/monitor/estado").json()
+    assert vacio["available"] and vacio["recent"] == [] and vacio["queue"]["capacity"] == config.TAMANO_COLA
+    assert vacio["counters"] == {"processed": 0, "failed": 0, "rejected": 0}
+    jid = str(uuid.uuid4())
+    assert enviar(c, USER_A, imagen_bytes((90, 90, 90), 100, 80), "sobel", job_id=jid).status_code == 200
+    c.delete(f"/jobs/{jid}", headers={"X-User-Id": USER_A})   # el backend borra el trabajo al recogerlo
+    d = c.get("/monitor/estado").json()
+    assert d["counters"]["processed"] == 1 and len(d["recent"]) == 1
+    r = d["recent"][0]
+    assert r["filter"] == "sobel" and r["status"] == "DONE" and r["kernel_ms"] > 0 and (r["width"], r["height"]) == (100, 80)
+    assert USER_A not in str(d) and jid not in str(d)   # nada que identifique a un usuario ni a un trabajo
+
+
 @pytest.mark.parametrize("filtro", FILTROS)
 def test_flujo_completo_por_filtro_con_metricas(servicio, filtro):
     c = servicio()
