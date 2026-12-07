@@ -51,7 +51,7 @@ cd supabase
 cp .env.example .env && sh utils/generate-keys.sh --update-env   # genera secretos
 docker compose up -d                              # 8 contenedores, gateway en :8000
 cd .. && sh supabase/migrate.sh                   # migraciones 001…010: tablas, RLS, buckets, realtime, filtros, Remix
-bash supabase/tests/smoke.sh                      # 35 comprobaciones de modelo, permisos y Storage
+bash supabase/tests/smoke.sh                      # 36 comprobaciones de modelo, permisos y Storage
 ```
 Panel de administración: http://localhost:8000 (credenciales `DASHBOARD_*` de `supabase/.env`).
 Modelo relacional: [docs/modelo_relacional.md](docs/modelo_relacional.md).
@@ -75,7 +75,7 @@ flutter test                           # 12 pruebas de modelos y widgets
 flutter build apk --release            # APK -> mobile/build/app/outputs/flutter-apk/app-release.apk
 flutter build web --release            # web -> mobile/build/web (nginx la sirve en http://<servidor>:8080/)
 ```
-- Compila la web **antes** de `docker compose up`: nginx monta `mobile/build/web`; sin ella, `/` responde el 404 JSON.
+- Compila la web **antes** de `docker compose up`: nginx monta `mobile/build/web`; sin ella, `/` responde el 404 JSON. Si la recompilas con nginx ya levantado, reinícialo (`docker restart nginx`): Flutter borra y recrea la carpeta y el contenedor sigue viendo la versión anterior.
 - La URL de la API se cambia dentro de la app (icono de servidor, arriba a la derecha). Por defecto: `http://10.0.2.2:8080` (emulador) y `http://localhost:8080` (web).
 - La APK habilita tráfico HTTP en claro (entorno académico, sin TLS). No lleva secretos: solo la URL de la API y la `anon key` pública que entrega `GET /api/config`.
 - Cada vez que se cambie el código de la app hay que recompilar la APK para que incluya los cambios.
@@ -93,7 +93,7 @@ API: [docs/api.md](docs/api.md) · servicio GPU: [gpu-service/README.md](gpu-ser
 |---|---|---|
 | JUnit del backend (243) | `sh scripts/test_backend.sh` | clientes (Auth, Storage, GPU) con servidor simulado, `JobService`, módulo social y Remix, seguridad JWT, controladores y 39 pruebas de repositorios contra el Postgres real (con rollback). Cobertura JaCoCo ≈ 96 % |
 | Servicio GPU (97) | `docker compose run --rm gpu-service pytest -q` | filtros contra referencia numpy, API, cola, aislamiento, fallos |
-| Base de datos (35) | `bash supabase/tests/smoke.sh` | restricciones, RLS y Storage |
+| Base de datos (36) | `bash supabase/tests/smoke.sh` | restricciones, RLS y Storage |
 | API de extremo a extremo | `bash scripts/e2e_backend.sh` | auth, 6 filtros, historial, idempotencia, errores |
 | Carga, estrés y recuperación | `sh loadtest/run/run_all.sh` | plan k6 completo (≈ 30 min) con análisis y gráficas; ver [loadtest/README.md](loadtest/README.md) y los resultados en [docs/pruebas_carga.md](docs/pruebas_carga.md) |
 | Balanceo y réplicas | `python3 scripts/e2e_lb.py` | reparto, estado compartido, exposición, límites, escalado 2→3→2, `kill -9` bajo carga, apagado ordenado, WebSocket de 80 s, recuperación (cambia temporalmente las réplicas) |
